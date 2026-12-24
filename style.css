@@ -900,3 +900,8 @@ body.has-rbar .redac.fx{height:auto}
 .acct-who{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.acct-who input{width:170px}.f.sm{padding:3px 7px;font-size:13px;min-height:0}
 .acct-mode{display:inline-flex;gap:5px;align-items:center}.acct-new #ac-name{flex:0 1 160px}
 @media (max-width:700px){.gate{min-height:calc(100dvh - 120px);padding:12px 0}.gatebox{padding:20px 16px}.pf-kv{grid-template-columns:1fr}}
+
+/* Atelier (essai) : entrée dans le groupe Création */
+.at-open{display:inline-flex;align-items:center;gap:6px;margin-left:6px;padding:6px 12px;border:1px dashed var(--accent);border-radius:999px;background:none;color:var(--accent);font:600 13px/1 var(--f-body);cursor:pointer;white-space:nowrap}
+.at-open:hover{background:var(--accent-soft)}
+.at-open span{font-weight:400;font-size:11px;opacity:.8}

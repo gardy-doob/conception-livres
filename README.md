@@ -42,3 +42,13 @@ l'application) et versement des textes rédigés, sans toucher à la mise en for
   sinon à l'enregistrement. Fermeture sans enregistrer ou plantage : les modifications InDesign non enregistrées sont annulées en ligne
   et celles du site réappliquées au document.
 - Partage d'un livre avec un autre compte : bouton « Partager » dans l'en-tête du livre.
+
+## Atelier (essai)
+
+Nouvel éditeur de pages, ouvert depuis le groupe « Création » d'un livre (comptes administrateurs seulement pour l'instant) : `atelier.js` et `atelier.css`.
+
+- Interface sombre, planches empilées que l'on parcourt au défilement, table de montage autour des pages.
+- Trois outils : sélection, texte, main. Une barre de réglages fixe en haut, un seul panneau à droite (Pages, Photos, Calques, Texte).
+- Un bloc (contenant) et sa photo (contenu) se règlent séparément : double-clic sur une photo pour la cadrer dans son bloc.
+- Échange de deux photos en glissant la pastille centrale d'un bloc sur un autre ; changement de mise en page d'une page avec animation.
+- Les planches partent de la conception (mises en page, photos placées, textes). Une planche devient autonome à sa première modification et s'enregistre alors dans le livre (`atelier`).

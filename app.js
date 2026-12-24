@@ -918,7 +918,7 @@ function renderBook(b){
   const tb=(id,tab,mode,label,count)=>`<button role="tab" aria-selected="${curTab===id}" data-act="tab" data-tab="${tab}" ${mode?`data-mode="${mode}"`:''}>${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}</button>`;
   const tabs=`<nav class="tabs2" aria-label="Sections du livre">
       <div class="tgrp ${CRM0?'done':''}"><span class="tgl"><span class="tgn">${CRM0?'✓':'1'}</span>Conception<span class="tgd">${CRM0?'terminée':'structure du livre'}</span></span><div class="tabs" role="tablist">${tb('layouts','layouts','','Mises en page',m.nLay)}${tb('cdf','cdf','plan','Chemin de fer',m.sp.length+' pl.')}</div></div>
-      <div class="tgrp"><span class="tgl"><span class="tgn">2</span>Création<span class="tgd">${CRM0?'synchronisée avec InDesign':'photos et textes'}</span></span><div class="tabs" role="tablist">${tb('visuel','cdf','photos','Visuel',m.placed?m.placed+' ph.':'')}${tb('redac','redac','','Rédaction',m.texts||'')}${tb('notes','notes','','Notes',pjTodos(b).filter(t=>!t.done).length||'')}</div></div>${view.tab==='redac'&&b.pl.length?`<button class="fx-sw" data-act="r-focus" aria-pressed="${!!view.rfocus}" title="Relire tout le livre d'un seul défilement"><span class="sw"><i></i></span>Focus</button>`:''}</nav>`;
+      <div class="tgrp"><span class="tgl"><span class="tgn">2</span>Création<span class="tgd">${CRM0?'synchronisée avec InDesign':'photos et textes'}</span></span><div class="tabs" role="tablist">${tb('visuel','cdf','photos','Visuel',m.placed?m.placed+' ph.':'')}${tb('redac','redac','','Rédaction',m.texts||'')}${tb('notes','notes','','Notes',pjTodos(b).filter(t=>!t.done).length||'')}${(IS_ADMIN()||!cloudOn())&&b.pageCount?`<button class="at-open" data-act="atelier" title="Nouvel éditeur de pages, à l'essai : déplacer, redimensionner, cadrer, échanger">Atelier<span>essai</span></button>`:''}</div></div>${view.tab==='redac'&&b.pl.length?`<button class="fx-sw" data-act="r-focus" aria-pressed="${!!view.rfocus}" title="Relire tout le livre d'un seul défilement"><span class="sw"><i></i></span>Focus</button>`:''}</nav>`;
   let body='';const CRM=inCreation(b);
   if(CRM&&(view.tab==='layouts'||(view.tab==='cdf'&&view.cdfMode!=='photos'))){const c=crOf(b);
     body=`<div class="panel emptystate"><h2>${I_LOCK} Conception terminée</h2><p class="muted">Ce livre est en création depuis le document InDesign « ${esc(c.data.doc||'')} »${c.data.at?' ('+esc(fmtVer(c.data.at))+')':''} : ses pages, ses blocs photo et ses blocs texte viennent maintenant du document, et se synchronisent avec InDesign.</p><div class="row" style="justify-content:center"><button class="btn primary" data-act="tab" data-tab="cdf" data-mode="photos">Aller au Visuel</button><button class="btn" data-act="tab" data-tab="redac">Aller à la Rédaction</button></div></div>`}
@@ -1795,7 +1795,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
    La structure (pages, blocs, styles) vient du panneau InDesign (table creations). Chaque bloc photo et chaque texte
    est un enregistrement (table blocks) avec une version et un verrou : le site et InDesign écrivent bloc par bloc,
    jamais le livre entier, et une écriture sur une version périmée ou un bloc verrouillé est refusée. */
-const MB_VERSION='202612241655';
+const MB_VERSION='202612241930';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -2039,6 +2039,32 @@ function fxBind(){
   if(view.rsel&&view._fxSel!==view.rsel&&!view.fxShow)view.fxShow='fxc-'+view.rsel.replace(/[^\w-]/g,'_');view._fxSel=view.rsel;
   if(view.fxShow){const c=document.getElementById(view.fxShow);view.fxShow=null;if(c){const r=c.getBoundingClientRect(),rr=R.getBoundingClientRect();if(r.top<rr.top+40||r.bottom>rr.bottom-20)R.scrollTop+=r.top-rr.top-80}}
 }
+/* ================= Atelier : éditeur de pages (essai). Les pages partent de la conception (mises en page, photos placées,
+   textes) ; une planche devient autonome dès sa première modification et vit alors dans b.atelier ================= */
+function atSize(b){const l=b.pl.find(x=>x.w&&x.h);return l?[l.w,l.h]:[576,720]}
+function atSeed(b,key){const plm=plById(b);const [pw,ph]=atSize(b);const sides=+key===0?[['r',1]]:[['l',+key],['r',+key+1]];const out=[];const st=spreadStories(b,key);
+  const hex=c=>{const v=cssColor(c);return v||''};
+  for(const [side,p] of sides){if(p>b.pageCount)continue;const l=plm[b.pageLay[p]];if(!l||!l.frames)continue;const ox=side==='r'?pw:0;const F=pageFill(l,sideEntries(b,key,side));
+    for(const f of l.frames){const g={x:ox+f.x*pw,y:f.y*ph,w:f.w*pw,h:f.h*ph,z:f.z||0};
+      if(f.k==='ph'){const e=F.map.get(f.id);const it=Object.assign({k:'img',img:e?{p:e.a.p,fit:f.fit&&f.fit.m==='fit'?'fit':'fill'}:null},g);if(f.sh==='ov')it.sh='ov';out.push(it)}
+      else if(f.k==='tx'){const s=st.find(x=>x.frames.some(y=>y.f===f&&y.page===p));if(!s||s.frames[0].f!==f||s.frames[0].page!==p)continue;const sty=(s.story&&s.story.paras)||[];const c=storyContent(b,s);
+        const paras=c.paras.map((pa,i)=>{const y=sty[Math.min(i,sty.length-1)]||{};const a=y.al||'l';return {t:plainOf(pa),sz:y.sz||10,ld:y.ld||Math.round((y.sz||10)*1.2),al:a==='c'||a==='jc'?'c':a==='r'||a==='jr'||a==='a'?'r':a[0]==='j'?'j':'l',ff:y.ff||'',wt:weightOf(y.fs),it:/italic|oblique/i.test(y.fs||''),col:hex(y.col),caps:y.caps==='all',sb:y.sb||0}});
+        const it=Object.assign({k:'txt',tx:{tk:s.tkey,paras:paras.length?paras:[{t:'',sz:10,ld:12,al:'l'}],ins:f.ins?[f.ins[0],f.ins[1],f.ins[2],f.ins[3]]:undefined,vj:f.vj&&f.vj!=='t'&&f.vj!=='j'?f.vj:undefined}},g);if(f.bg)it.fill=hex(f.bg);if(f.sk)it.sk={w:f.sk.w,c:hex(f.sk.c),st:'solid'};out.push(it)}}}
+  return out}
+function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let stories=null;const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
+  const src=(b.conception&&b.conception.pl&&b.conception.pl.length?b.conception.pl:b.pl).filter(l=>!l.cr&&!l.gone&&l.frames&&l.frames.length);
+  view.atelier=id;
+  Atelier.open({title:b.title,pageW:pw,pageH:ph,pageCount:b.pageCount,doc:b.atelier||null,start:view.rk&&view.rk<=b.pageCount?+view.rk:0,
+    seed:k=>atSeed(B(),k),
+    photo:p=>{const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
+    photos:()=>lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''})),want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
+    ref:p=>{const l=plById(B())[B().pageLay[p]];return l&&l.cr&&l.img?imgSrc(l.img):''},
+    layouts:()=>src.map(l=>({id:l.id,name:l.name||'Mise en page',frames:l.frames.map(f=>({k:f.k==='tx'?'tx':'ph',x:f.x,y:f.y,w:f.w,h:f.h,sh:f.sh}))})),
+    text:tk=>{const s=story(tk);return s?storyContent(B(),s).paras.map(plainOf):null},
+    spreadName:k=>spreadTitle(B(),k),
+    openText:tk=>{const s=story(tk);Atelier.close();view.tab='redac';if(s){view.rk=spreadKeyOf(s.page);view.rsel=tk}render();scrollUnderTabs('redac')},
+    onChange:doc=>{const bb=books.get(id);if(!bb)return;bb.atelier=doc;save(bb,true)},
+    onClose:()=>{view.atelier=null;render()}})}
 /* ================= Projets : fichiers InDesign reliés (conception / livre), notes, synchronisation corrective ================= */
 // Un projet = un fichier de conception (« Mon projet - MEP ») + un fichier livre (« Mon projet »), reliés à la main depuis le
 // panneau moodbook d'InDesign. Les liens vivent en ligne (project_docs) ; les notes aussi (project_todos).
@@ -2369,6 +2395,7 @@ document.addEventListener('click',async ev=>{
     case 'tab':if(t.dataset.tab==='cdf'&&view.tab==='cdf'&&t.dataset.mode&&t.dataset.mode!==view.cdfMode){switchCdf(t.dataset.mode);break}
       if(t.dataset.mode)view.cdfMode=t.dataset.mode;view.tab=t.dataset.tab;view.sel.clear();view.plpick=null;if(view.tab!=='redac'&&view.rfs){view.rfs=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}render();
       if(view.tab==='redac')scrollUnderTabs('redac');else if(view.tab==='cdf'&&view.cdfMode==='photos')scrollUnderTabs('split');break;
+    case 'atelier':openAtelier(b);break;
     case 'cdfmode':switchCdf(t.dataset.mode);break;
     case 'setpages':b.pageCount=+t.dataset.n;save(b);break;
     case 'page':{if(t.tagName!=='BUTTON')return;const p=+t.dataset.page;
