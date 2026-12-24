@@ -196,9 +196,12 @@ const cloudOn=()=>!!(CLOUD.sb&&CLOUD.user);
 function loadPending(){try{const o=JSON.parse(localStorage.getItem('cdf-pending')||'{}');CLOUD.pending=new Map(Object.entries(o))}catch(e){}}
 function savePending(){try{localStorage.setItem('cdf-pending',JSON.stringify(Object.fromEntries(CLOUD.pending)))}catch(e){}}
 function cloudStatus(){if(!cloudOn())return;const n=CLOUD.pending.size;setSaved(n?(navigator.onLine?`Envoi en ligne… (${n})`:`Hors ligne · ${n} modification${n>1?'s':''} en attente`):'En ligne · enregistré '+stamp())}
+// Livres modifiés sans réseau : avant de les renvoyer, on reprend la version en ligne et on fusionne les pages bloc par bloc
+function staleMark(id,on){let s=[];try{s=JSON.parse(localStorage.getItem('cdf-stale')||'[]')}catch(e){}const set=new Set(s);if(on)set.add(id);else set.delete(id);try{localStorage.setItem('cdf-stale',JSON.stringify([...set]))}catch(e){}}
+const staleHas=id=>{try{return JSON.parse(localStorage.getItem('cdf-stale')||'[]').includes(id)}catch(e){return false}};
 function cloudQueue(id,removed){ // id null = every book
   if(!CLOUD.sb)return;const ids=id?[id]:[...books.keys()];
-  for(const i of ids){CLOUD.pending.set(i,removed?'del':'put');clearTimeout(CLOUD.timers.get(i));CLOUD.timers.set(i,setTimeout(()=>cloudFlush(i),600))}
+  for(const i of ids){CLOUD.pending.set(i,removed?'del':'put');if(!removed&&!navigator.onLine)staleMark(i,true);clearTimeout(CLOUD.timers.get(i));CLOUD.timers.set(i,setTimeout(()=>cloudFlush(i),600))}
   savePending();cloudStatus();
 }
 async function cloudFlush(id){
@@ -207,7 +210,10 @@ async function cloudFlush(id){
   try{
     if(op==='del'||!books.get(id)){const {error}=await CLOUD.sb.from('books').delete().eq('id',id).eq('user_id',CLOUD.user.id);if(error)throw error;try{await CLOUD.sb.from('book_tombstones').upsert({id})}catch(e){}
       for(const tb of ['project_docs','project_todos'])try{await CLOUD.sb.from(tb).delete().eq('owner',CLOUD.user.id).eq('book_id',id)}catch(e){}}
-    else{const b=books.get(id);const {id:_,_owner,...data}=b;const now=new Date().toISOString();
+    else{const b=books.get(id);
+      if(staleHas(id)){if(b.atelier&&window.Atelier){const {data:rw,error:e0}=await CLOUD.sb.from('books').select('data').eq('id',id).eq('user_id',b._owner||CLOUD.user.id).limit(1);if(e0)throw e0;const rd=rw&&rw[0]&&rw[0].data;
+          if(rd&&rd.atelier&&JSON.stringify(rd.atelier.spreads)!==JSON.stringify(b.atelier.spreads)){b.atelier=Atelier.merge(b.atelier,rd.atelier);if(view.atelier===id&&Atelier.isOpen)Atelier.absorb(rd.atelier);if(IDB.ok)idbPut('book:'+id,clone(b)).catch(()=>{});toast('Vos modifications hors ligne ont été fusionnées avec celles des autres')}}staleMark(id,false)}
+      const {id:_,_owner,...data}=b;const now=new Date().toISOString();
       if(_owner&&_owner!==CLOUD.user.id){const {error}=await CLOUD.sb.from('books').update({data:clone(data),updated_at:now}).eq('user_id',_owner).eq('id',id);if(error)throw error}
       else{const {error}=await CLOUD.sb.from('books').upsert({id,data:clone(data),updated_at:now});if(error)throw error}}
     if(CLOUD.pending.get(id)===op){CLOUD.pending.delete(id);savePending()}
@@ -236,7 +242,8 @@ async function cloudStart(){
     const remote=new Map();for(const r of rows){const mine=!r.user_id||r.user_id===CLOUD.user.id;if(!remote.has(r.id)||mine)remote.set(r.id,r)}
     try{const dead=new Set((await selectAll('book_tombstones','id')).map(r=>r.id));for(const id of [...books.keys()])if(dead.has(id)&&!remote.has(id)){books.delete(id);CLOUD.pending.delete(id);CR.byBook.delete(id);if(IDB.ok)idbDel('book:'+id).catch(()=>{})}}catch(e){}
     if(!rows.length&&books.size){for(const id of books.keys())CLOUD.pending.set(id,'put');toast(`Vos ${books.size} livres sont envoyés dans votre espace en ligne`)}
-    for(const [id,r] of remote){if(CLOUD.pending.has(id))continue;takeRemoteBook(id,r.data,r.user_id)}
+    let merged=0;for(const [id,r] of remote){if(CLOUD.pending.has(id)){const loc=books.get(id);if(CLOUD.pending.get(id)==='put'&&loc&&loc.atelier&&r.data&&r.data.atelier&&window.Atelier&&JSON.stringify(loc.atelier.spreads)!==JSON.stringify(r.data.atelier.spreads)){loc.atelier=Atelier.merge(loc.atelier,r.data.atelier);merged++;if(IDB.ok)idbPut('book:'+id,clone(loc)).catch(()=>{})}continue}takeRemoteBook(id,r.data,r.user_id)}
+    if(merged)toast(`Modifications faites hors ligne fusionnées avec celles des autres (${merged} livre${merged>1?'s':''})`);
     if(rows.length)for(const id of [...books.keys()])if(!remote.has(id)&&!CLOUD.pending.has(id))CLOUD.pending.set(id,'put'); // books only on this computer: send them
     savePending();
     // Versions: only their list at start (each one is a whole copy of a book, fetched when it is restored)
@@ -257,6 +264,7 @@ async function cloudStart(){
           else{const ow=pl.new.user_id;
             // a big book does not travel whole in the live message: its content is fetched
             if(pl.new.data===undefined){try{let q=CLOUD.sb.from('books').select('data').eq('id',id);if(ow)q=q.eq('user_id',ow);const {data:rw}=await q.limit(1);if(!rw||!rw[0]||!rw[0].data)return;pl.new.data=rw[0].data}catch(e){return}if(CLOUD.pending.has(id))return}
+            if(view.atelier===id&&window.Atelier&&Atelier.isOpen&&pl.new.data.atelier){const mine=books.get(id);if(mine&&mine.atelier&&JSON.stringify(mine.atelier.spreads)===JSON.stringify(pl.new.data.atelier.spreads)){}else Atelier.absorb(pl.new.data.atelier)}
             const ex=books.get(id);if(ex&&ow&&ow!==CLOUD.user.id&&!ex._owner)return; // same id as one of my own books
             const cur_=books.get(id);if(cur_&&same(strip({...cur_,_owner:undefined}),strip({...pl.new.data,id,_owner:undefined})))return;takeRemoteBook(id,pl.new.data,ow);setSaved('Mis à jour depuis un autre appareil · '+stamp())}
           softRender()})
@@ -765,9 +773,9 @@ function render(){
   const app=document.getElementById('app');
   {const R=document.getElementById('fx-text');if(R&&view.fxKeep==null)view.fxKeep=R.scrollTop}
   const keep={pb:document.getElementById('pb-scroll')?.scrollTop,ps:document.getElementById('ps-scroll')?.scrollTop,tr:document.getElementById('tray-list')?.scrollTop};
-  if(view.route==='livre'){if(b)app.innerHTML=renderBook(normBook(b));else app.innerHTML=loaded?`<div class="panel emptystate"><h2>Livre introuvable</h2><p class="muted">Il a peut-être été supprimé.</p><a class="btn" href="#avancement">Retour à l'avancement</a></div>`:loadingState()}
+  if(view.route==='livre'){if(b&&isDbl(b)){app.innerHTML=renderDblBook(normBook(b));if(isSimple()&&!view.atelier&&view.autoFor!==b.id&&window.Atelier&&!Atelier.isOpen){view.autoFor=b.id;setTimeout(()=>{const bb=books.get(b.id);if(bb&&view.route==='livre')openAtelier(bb)},0)}}else if(b)app.innerHTML=renderBook(normBook(b));else app.innerHTML=loaded?`<div class="panel emptystate"><h2>Livre introuvable</h2><p class="muted">Il a peut-être été supprimé.</p><a class="btn" href="#avancement">Retour à l'avancement</a></div>`:loadingState()}
   else if(view.route==='journal'){if(!document.getElementById('journal')&&window.Journal)window.Journal.mount(app)}
-  else app.innerHTML=renderProgress();
+  else{view.autoFor=null;app.innerHTML=isSimple()?renderSimpleHome():renderProgress()}
   for(const [id,k] of [['pb-scroll','pb'],['ps-scroll','ps'],['tray-list','tr']]){const el=document.getElementById(id);if(el&&keep[k]!=null)el.scrollTop=keep[k]}
   document.documentElement.style.setProperty('--toph',headerH()+'px');observeTiles();renderSelbar();renderPool();renderRbar();if(loaded)saveUI();maybeReopenDir();
   if(view.route==='livre'&&b)fontsTick(b);
@@ -847,7 +855,7 @@ function renderProgress(){
     }
   }
   return renderCloudBox()+`<div class="head"><div><div class="eyebrow">Tous les projets</div><h1>Tableau de bord</h1></div>
-    <div class="row"><button class="btn primary" data-act="show-new">+ Nouveau livre</button></div></div>
+    <div class="row"><button class="btn" data-act="guide" title="Quelques questions, vos photos, et le livre est prêt à être complété">Nouveau livre guidé</button><button class="btn primary" data-act="show-new">+ Nouveau livre</button></div></div>
     ${newForm}
     <div class="kpis">
       <div class="panel kpi"><span class="eyebrow">Livres</span><b class="mono">${list.length}</b></div>
@@ -899,7 +907,7 @@ function renderBook(b){
   const tb=(id,tab,mode,label,count)=>`<button role="tab" aria-selected="${curTab===id}" data-act="tab" data-tab="${tab}" ${mode?`data-mode="${mode}"`:''}>${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}</button>`;
   const tabs=`<nav class="tabs2" aria-label="Sections du livre">
       <div class="tgrp ${CRM0?'done':''}"><span class="tgl"><span class="tgn">${CRM0?'✓':'1'}</span>Conception<span class="tgd">${CRM0?'clôturée':'structure du livre'}</span></span><div class="tabs" role="tablist">${tb('layouts','layouts','','Mises en page',m.nLay)}${tb('cdf','cdf','plan','Chemin de fer',m.sp.length+' pl.')}${CRM0||isShared(b)&&false?'':`<button class="at-open" data-act="cl-close" title="Fige le chemin de fer : événements, nombre de pages et ordre. Les mises en page restent modifiables en Création.">Clôturer</button>`}</div></div>
-      <div class="tgrp"><span class="tgl"><span class="tgn">2</span>Création<span class="tgd">photos et textes</span></span><div class="tabs" role="tablist">${tb('visuel','cdf','photos','Visuel',m.placed?m.placed+' ph.':'')}${tb('redac','redac','','Rédaction',m.texts||'')}${tb('notes','notes','','Notes',pjTodos(b).filter(t=>!t.done).length||'')}${(IS_ADMIN()||!cloudOn())&&b.pageCount?`<button class="at-open" data-act="atelier" title="Nouvel éditeur de pages, à l'essai : déplacer, redimensionner, cadrer, échanger">Atelier<span>essai</span></button>`:''}</div></div>${view.tab==='redac'&&b.pl.length?`<button class="fx-sw" data-act="r-focus" aria-pressed="${!!view.rfocus}" title="Relire tout le livre d'un seul défilement"><span class="sw"><i></i></span>Focus</button>`:''}</nav>`;
+      <div class="tgrp"><span class="tgl"><span class="tgn">2</span>Création<span class="tgd">photos et textes</span></span><div class="tabs" role="tablist">${tb('visuel','cdf','photos','Visuel',m.placed?m.placed+' ph.':'')}${tb('redac','redac','','Rédaction',m.texts||'')}${tb('notes','notes','','Notes',pjTodos(b).filter(t=>!t.done).length||'')}${b.pageCount?`<button class="at-open" data-act="atelier" title="L'éditeur de pages : déplacer, redimensionner, cadrer, échanger, composer">Atelier</button>`:''}</div></div>${view.tab==='redac'&&b.pl.length?`<button class="fx-sw" data-act="r-focus" aria-pressed="${!!view.rfocus}" title="Relire tout le livre d'un seul défilement"><span class="sw"><i></i></span>Focus</button>`:''}</nav>`;
   let body='';const CRM=isClosed(b);
   if(CRM&&(view.tab==='layouts'||(view.tab==='cdf'&&view.cdfMode!=='photos'))){const c=b.closed||{};
     body=`<div class="panel emptystate"><h2>${I_LOCK} Conception clôturée</h2><p class="muted">Le chemin de fer de ce livre est figé${c.at?' depuis le '+esc(fmtVer(c.at)):''}${c.by?' par '+esc(c.by):''} : événements, nombre de pages et ordre des planches. La mise en page d'une page se change toujours en Création, dans l'Atelier.</p><div class="row" style="justify-content:center"><button class="btn primary" data-act="tab" data-tab="cdf" data-mode="photos">Aller au Visuel</button><button class="btn" data-act="tab" data-tab="redac">Aller à la Rédaction</button><button class="btn ghost ${view.armed==='reopen'?'armed':''}" data-act="cl-open">${view.armed==='reopen'?'Confirmer : rouvrir la conception':'Rouvrir la conception'}</button></div></div>`}
@@ -1688,7 +1696,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612242315';
+const MB_VERSION='202612250030';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -1854,10 +1862,16 @@ function atSeed(b,key){const plm=plById(b);const [pw,ph]=atSize(b);const sides=+
         const it=Object.assign({k:'txt',tx:{tk:s.tkey,paras:paras.length?paras:[{t:'',sz:10,ld:12,al:'l'}],ins:f.ins?[f.ins[0],f.ins[1],f.ins[2],f.ins[3]]:undefined,vj:f.vj&&f.vj!=='t'&&f.vj!=='j'?f.vj:undefined}},g);if(f.bg)it.fill=hex(f.bg);if(f.sk)it.sk={w:f.sk.w,c:hex(f.sk.c),st:'solid'};out.push(it)}}}
   return out}
 // Reprise d'un livre de voyage (ancien POC) : planches doubles, photos servies par leur adresse en ligne, textes et modules
+const pocSections=pb=>(pb.sections||[]).map(s=>({id:s.id,title:s.title||'',subtitle:s.subtitle||'',zone:s.zone||null,focus:s.focus||null,places:s.places||[],strokes:s.strokes||[]}));
+// Complète un livre déjà repris : données des chapitres (lieux, cartes) et rattachement des modules à leur chapitre. Ne touche ni aux blocs ni aux textes.
+function pocEnrich(raw){const pb=raw.book;const b=[...books.values()].find(x=>x.poc&&x.poc.id===pb.id);if(!b)return {error:'livre absent'};
+  b.poc.sections=pocSections(pb);b.poc.depart=pb.depart||null;b.poc.theme=pb.theme||b.poc.theme||'pastel';let n=0;
+  pb.spreads.forEach((s,i)=>{const key=i===0?0:2*i-1;const sp=b.atelier&&b.atelier.spreads[key];if(!sp)return;for(const e of s.elements||[]){const it=sp.items.find(x=>x.id==='i'+e.id);if(!it||!it.mod)continue;it.mod.sectionId=(e.map&&e.map.sectionId)||e.sectionId||s.sectionId||null;if(e.type==='map')it.mod.data=e.map;n++}});
+  save(b,true);return {id:b.id,sections:b.poc.sections.length,places:b.poc.sections.reduce((q,s)=>q+s.places.length,0),modules:n,depart:!!b.poc.depart}}
 function importPoc(raw){const pb=raw.book,K=72/25.4,W=576,H=720;const AL={left:'l',center:'c',right:'r'};const INK='#24304a',ACC='#d9473b';
   const b=normBook({id:uid('b'),title:pb.title||'Livre',year:+pb.year||new Date().getFullYear(),pageCount:Math.max(4,(pb.spreads.length-1)*2),note:[pb.subtitle,pb.owner].filter(Boolean).join(' · ')});
   b.webPhotos=(raw.photos||[]).map(p=>({id:p.id,u:raw.base+p.thumbUrl,f:raw.base+p.fullUrl,w:p.w,h:p.h,n:p.name||'',pool:p.pool||'',t:p.takenAt||null}));
-  b.poc={id:pb.id,at:new Date().toISOString(),theme:pb.theme||''};
+  b.poc={id:pb.id,at:new Date().toISOString(),theme:pb.theme||'',sections:pocSections(pb),depart:pb.depart||null};
   const secs=new Map((pb.sections||[]).map((s,i)=>[s.id,{id:uid('e'),name:s.title||'Chapitre',hue:HUES[i%HUES.length]}]));b.events=[...secs.values()];
   const doc={v:1,doubles:true,pw:W,ph:H,layers:{ref:{hidden:true}},spreads:{}};
   const fs=(t,h)=>{const k=t.size||1;return ({'cover-title':h*.78,title:Math.min(h*.82,24),subtitle:h*.55,kicker:h*.62,'cover-sub':h*.5,body:3.7,caption:3.4,quote:5.2}[t.role]||3.7)*k*K};
@@ -1868,25 +1882,106 @@ function importPoc(raw){const pb=raw.book,K=72/25.4,W=576,H=720;const AL={left:'
       if(e.type==='photo')return Object.assign(g,{k:'img',img:e.photo&&e.photo.id?{p:'web:'+e.photo.id,fit:'fill',ox:e.photo.ox==null?50:e.photo.ox,oy:e.photo.oy==null?50:e.photo.oy,z:e.photo.zoom||1}:null},e.frame==='polaroid'?{sk:{w:6,c:'#ffffff',st:'solid'}}:{});
       if(e.type==='text'){const t=e.text||{};const sz=Math.round(fs(t,e.h)*10)/10;const head=/title|kicker/.test(t.role||'');
         return Object.assign(g,{k:'txt',l:'textes',tx:{paras:String(t.value||'').split('\n').map(x=>({t:x,sz,ld:Math.round(sz*(head?1.05:1.35)*10)/10,al:AL[t.align]||'l',col:t.color||(t.role==='kicker'?ACC:INK),ff:/title/.test(t.role||'')?'Bebas Neue':'',caps:/title|kicker/.test(t.role||'')&&t.role!=='subtitle',wt:t.role==='kicker'?600:400})),role:t.role||'body'}})}
-      return Object.assign(g,{k:'box',l:'photos',fill:'#eef0f4',sk:{w:1,c:'#9aa1b3',st:'dash'},lb:(LB[e.type]||(()=>e.type))(e),mod:{type:e.type,data:e.data||e.map||e.sticker||null,sectionId:e.sectionId||(e.map&&e.map.sectionId)||null}})})}});
+      return Object.assign(g,{k:'box',l:'photos',fill:'#eef0f4',sk:{w:1,c:'#9aa1b3',st:'dash'},lb:(LB[e.type]||(()=>e.type))(e),mod:{type:e.type,data:e.data||e.map||e.sticker||null,sectionId:(e.map&&e.map.sectionId)||e.sectionId||s.sectionId||null}})})}});
   b.atelier=doc;books.set(b.id,b);save(b,true);return {id:b.id,title:b.title,pages:b.pageCount,spreads:Object.keys(doc.spreads).length,items:Object.values(doc.spreads).reduce((n,s)=>n+s.items.length,0),photos:b.webPhotos.length}}
+const isDbl=b=>!!(b&&b.atelier&&b.atelier.doubles);
+const atSimple=()=>{let v=null;try{v=localStorage.getItem('mb-at-simple')}catch(e){}return v==='1'||(v==null&&!!(PROF.me&&PROF.me.mode==='simple'))};
+const isSimple=()=>!!(PROF.me&&PROF.me.mode==='simple');
+// spec : {id?, title, subtitle, kind, cover:{p,w,h}|null, chapters:[{title, kicker, text, photos:[{p,w,h}]}], webPhotos?}
+function makeBook(spec){const W=576,H=720,INK='#24304a',ACC='#d9473b';const b=normBook({id:spec.id||uid('b'),title:spec.title||'Mon livre',year:spec.year||new Date().getFullYear(),pageCount:2,note:spec.subtitle||''});
+  const doc={v:1,doubles:true,pw:W,ph:H,layers:{ref:{hidden:true}},spreads:{}};let n=0,key=0,seed=7;const nid=()=>'g'+(n++).toString(36)+Math.random().toString(36).slice(2,6);
+  const para=(t,sz,o)=>Object.assign({t,sz,ld:Math.round(sz*(o&&o.tight?1.05:1.38)*10)/10,al:'l',col:INK},o||{});
+  const TX=(r,paras,role)=>({id:nid(),k:'txt',l:'textes',x:r.x,y:r.y,w:r.w,h:r.h,tx:{paras,role}});
+  const IMG=(r,ph)=>({id:nid(),k:'img',l:'photos',x:r.x,y:r.y,w:r.w,h:r.h,img:ph&&ph.p?{p:ph.p,fit:'fill'}:null});
+  const C=window.Atelier.compose;const ar=p=>p&&p.w&&p.h?p.w/p.h:1.5;
+  const cov=[];const onPhoto=!!(spec.cover&&spec.cover.p);if(onPhoto)cov.push(IMG({x:W,y:0,w:W,h:H},spec.cover));
+  cov.push(TX({x:W+44,y:H*.64,w:W-88,h:120},[para(spec.title||'Mon livre',52,{ff:'Bebas Neue',caps:true,tight:true,col:onPhoto?'#ffffff':INK})],'cover-title'));
+  if(spec.subtitle)cov.push(TX({x:W+44,y:H*.64+124,w:W-88,h:28},[para(spec.subtitle,15,{col:onPhoto?'#ffffff':INK})],'cover-sub'));
+  doc.spreads[0]={items:cov};b.events=[];
+  (spec.chapters||[]).forEach((ch,ci)=>{const ev={id:uid('e'),name:ch.title||('Chapitre '+(ci+1)),hue:HUES[ci%HUES.length]};b.events.push(ev);
+    const ps=(ch.photos||[]).slice();const chunks=[];let i=0;const first=ps.length?Math.min(ps.length,ps.length===5?3:4):0;chunks.push(ps.length?ps.slice(0,first):[null,null,null]);i=first;
+    while(i<ps.length){let take=Math.min(6,ps.length-i);if(ps.length-i-take===1)take--;chunks.push(ps.slice(i,i+take));i+=take}
+    const body=String(ch.text||'').trim();const long=body.length>260;
+    chunks.forEach((chunk,si)=>{key=key===0?1:key+2;const items=[];const m=44;
+      const head=[{role:'other',paras:[para(ch.kicker||('Chapitre '+(ci+1)),11,{col:ACC,caps:true,wt:600})]},{role:'title',paras:[para(ev.name,34,{ff:'Bebas Neue',caps:true,tight:true})]}];
+      if(si===0&&long){   // un long texte prend la page de gauche ; les photos se composent à droite
+        items.push(TX({x:m,y:m,w:W-2*m,h:20},head[0].paras,'kicker'),TX({x:m,y:m+26,w:W-2*m,h:84},head[1].paras,'title'),TX({x:m,y:m+122,w:W-2*m,h:H-2*m-122},body.split('\n').map(t=>para(t,10.5)),'body'));
+        const res=C(chunk.map(q=>({ar:ar(q)})),[],seed++*131+ci*17,W,H,[false,true]);chunk.forEach((q,j)=>{if(res.photos[j])items.push(IMG(res.photos[j],q))})}
+      else{const texts=si===0?head.concat(body?[{role:'body',paras:body.split('\n').map(t=>para(t,10.5))}]:[]):[];
+        const res=C(chunk.map(q=>({ar:ar(q)})),texts.map(t=>({role:t.role})),seed++*131+ci*17,W,H);
+        chunk.forEach((q,j)=>{if(res.photos[j])items.push(IMG(res.photos[j],q))});texts.forEach((t,j)=>{const r=res.texts[j];if(r)items.push(TX(r,t.paras,t.role==='other'?'kicker':t.role))})}
+      doc.spreads[key]={items};b.pages[key]=ev.id;b.pages[key+1]=ev.id;if(si===0)b.spreadNames[key]='Ouverture'})});
+  if(key===0){key=1;doc.spreads[1]={items:[]}}
+  b.pageCount=key+1;if(spec.webPhotos)b.webPhotos=spec.webPhotos;b.atelier=doc;b.made={by:spec.kind||'guide',at:new Date().toISOString()};books.set(b.id,b);save(b,true);return b}
+function renderDblBook(b){const sp=Object.values(b.atelier.spreads||{});const cnt=f=>sp.reduce((q,s)=>q+s.items.filter(f).length,0);
+  return `<header class="bookhead2"><div class="bh-main"><span class="eyebrow">Livre${isShared(b)?' · <span class="shared-tag">partagé avec vous</span>':''}</span>
+      <input class="titleinput" id="bk-title" data-act="title" value="${esc(b.title)}" aria-label="Titre du livre">
+      <div class="bh-specs"><span class="spec ro">Pages<b class="mono">${b.pageCount}</b></span><span class="spec ro">Photos placées<b class="mono">${cnt(i=>i.k==='img'&&i.img&&i.img.p)}</b></span><span class="spec ro">Textes<b class="mono">${cnt(i=>i.k==='txt')}</b></span></div></div>
+    <div class="bh-act"><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn primary" data-act="atelier">Ouvrir le livre</button></div>
+      <div class="row" style="gap:6px;justify-content:flex-end">${cloudOn()&&!isShared(b)?`<button class="btn ghost sm" data-act="share">Partager</button>`:''}<button class="btn ghost sm" data-act="idml" title="Fichier IDML et images, pour la finalisation avant impression">Exporter pour la finalisation</button>${isShared(b)?'':`<button class="btn ghost sm danger ${view.armed==='book'?'armed':''}" data-act="del-book">${view.armed==='book'?'Confirmer la suppression':'Supprimer le livre'}</button>`}</div></div></header>
+    <div class="panel emptystate"><h2>${esc(b.title)}</h2><p class="muted">Ce livre se compose page par page dans l'Atelier : photos, textes, compositions automatiques, à plusieurs si vous le partagez.</p><div class="row" style="justify-content:center"><button class="btn primary" data-act="atelier">Ouvrir le livre</button></div></div>`}
+function renderSimpleHome(){const list=[...books.values()].sort((a,z)=>(z.year||0)-(a.year||0)||String(a.title).localeCompare(String(z.title)));
+  return `<header class="jr-head"><div><span class="eyebrow">Mes livres</span><h1>Bonjour${PROF.me&&PROF.me.display_name?' '+esc(PROF.me.display_name.split(' ')[0]):''}</h1><p class="muted small">Ouvrez un livre pour y ajouter vos photos et vos textes, ou commencez-en un nouveau.</p></div><button class="btn primary jr-new" data-act="guide">+ Nouveau livre</button></header>
+    <div class="sh-grid">${list.map(b=>`<a class="panel sh-card" href="#livre-${esc(b.id)}"><b>${esc(b.title)}</b><span class="muted small">${b.pageCount} pages${isShared(b)?' · partagé avec vous':''}</span></a>`).join('')||'<div class="panel emptystate"><p class="muted">Aucun livre pour l\'instant.</p></div>'}</div>`}
+function loadMapLib(){if(window.maplibregl||loadMapLib.on)return;loadMapLib.on=true;const l=document.createElement('link');l.rel='stylesheet';l.href='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';document.head.appendChild(l);
+  const sc=document.createElement('script');sc.src='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';sc.onload=()=>{if(window.Atelier&&Atelier.isOpen)Atelier.refresh()};sc.onerror=()=>{loadMapLib.on=false};document.head.appendChild(sc)}
+function qrSvg(text){try{const q=window.qrcode(0,'M');q.addData(String(text||''));q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return ''}}
 function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let wp=null;const webPh=()=>wp||(wp=new Map((B().webPhotos||[]).map(w=>[w.id,w])));
   const SBP=new Map();const sbUrl=pth=>MBPhotos.url(CLOUD.cfg.supabaseUrl,pth);let pch=null;
   if(cloudOn()){CLOUD.sb.from('photos').select('*').eq('book_id',id).order('created_at').then(({data})=>{(data||[]).forEach(r=>SBP.set(r.id,r));if(window.Atelier.isOpen)Atelier.refresh()});
     pch=CLOUD.sb.channel('photos-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'photos',filter:'book_id=eq.'+id},pl=>{if(pl.new&&pl.new.id){SBP.set(pl.new.id,pl.new);Atelier.refresh();if(pl.new.via!=='compte')toast(`${pl.new.by_name||'Quelqu\'un'} vient d'ajouter une photo`)}}).subscribe()}let stories=null;const stories_reset=()=>{stories=null};const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
+  const TH=()=>window.MBModules?MBModules.THEMES[(B().poc&&B().poc.theme)||'pastel']||MBModules.THEMES.pastel:null;
+  const section=sid=>((B().poc&&B().poc.sections)||[]).find(s=>s.id===sid)||null;
+  const tocRows=()=>{const bb=B();const rows=[];for(let k=1;k<=bb.pageCount;k+=2){const nm=bb.spreadNames&&bb.spreadNames[k];if(nm==='Départ')rows.push(['Départ',k]);else if(nm==='Ouverture'){const ev=bb.events.find(e=>e.id===bb.pages[k]);if(ev)rows.push([ev.name,k])}}return rows};
+  if(isDbl(b)&&Object.values(b.atelier.spreads||{}).some(s=>s.items.some(i=>i.mod&&i.mod.type==='map')))loadMapLib();
   const src=(b.conception&&b.conception.pl&&b.conception.pl.length?b.conception.pl:b.pl).filter(l=>!l.cr&&!l.gone&&l.frames&&l.frames.length);
   view.atelier=id;
   Atelier.open({title:b.title,pageW:pw,pageH:ph,pageCount:b.pageCount,doc:b.atelier||null,start:view.rk&&view.rk<=b.pageCount?+view.rk:0,
     seed:k=>atSeed(B(),k),
-    doubles:!!(b.atelier&&b.atelier.doubles),
+    doubles:isDbl(b),simple:atSimple(),canSwitchMode:!isSimple(),onMode:v=>{try{localStorage.setItem('mb-at-simple',v?'1':'0')}catch(e){}},
+    canStructure:isDbl(b),
+    onStructure:info=>{const bb=B();bb.pageCount=info.pageCount;if(info.remote)return;const last=info.from===0?0:info.from+1;
+      const sh=o=>{const out={};for(const [k,v] of Object.entries(o||{})){const q=+k;if(info.by<0&&(q===info.from||q===info.from+1))continue;out[q>last?q+info.by:q]=v}return out};bb.pages=sh(bb.pages);bb.spreadNames=sh(bb.spreadNames)},
+    moduleVars:(()=>{const t=TH();return t?`--accent:${t.accent};--ink:${t.ink};--tfont:${t.tfont};--tw:${t.tw};`:''})(),
+    moduleHtml:it=>{const M=window.MBModules,m=it.mod;if(!M||!m)return '';const d=m.data||{};
+      if(m.type==='sticker')return `<div class="stk">${M.stickerSvg({sticker:d})}</div>`;
+      if(m.type==='map')return `<div class="maphost"></div>`;
+      if(m.type==='toc'){const rows=tocRows();return `<div class="toc">${rows.length?rows.map(([t,pg])=>`<div class="tr"><span>${esc(t)}</span><i></i><b>${pg}</b></div>`).join(''):'<div class="tr"><span>Les chapitres apparaîtront ici</span></div>'}</div>`}
+      if(m.type==='places'){const sec=section(m.sectionId);return `<div class="places">${sec&&sec.places.length?sec.places.map((pl,i)=>`<div class="pl"><span class="lt">${M.LETTER(i)}</span><div><b>${esc(pl.name)}</b>${pl.note?`<small>${esc(pl.note)}</small>`:''}</div></div>`).join(''):''}</div>`}
+      try{return M.renderModule({id:it.id,type:m.type,data:d},{qrSvg})}catch(e){return ''}},
+    mountModule:(it,el,z)=>{const m=it.mod,M=window.MBModules;if(!M||m.type!=='map')return null;const host=el.querySelector('.maphost');if(!host)return null;if(!window.maplibregl){loadMapLib();host.innerHTML='<div class="mapfail">Chargement de la carte…</div>';return null}
+      const d=m.data||{};const sec=section(d.sectionId||m.sectionId);const dep=(B().poc&&B().poc.depart)||null;
+      if((d.kind==='flight'&&!(d.trip||dep))||(d.kind!=='flight'&&d.kind!=='route'&&!(sec&&sec.focus))){host.innerHTML='<div class="mapfail">Carte à régler</div>';return null}
+      try{host.innerHTML='';const mp=M.createMap(host,{kind:d.kind,book:{depart:dep},section:sec,trip:d.trip,route:d.route,theme:TH()||M.THEMES.pastel,pixelRatio:Math.min(3,Math.max(1.5,(devicePixelRatio||1)*z*1.2))});return ()=>{try{mp.destroy()}catch(e){}}}catch(e){host.innerHTML='<div class="mapfail">Carte indisponible</div>';return null}},
+    moduleForm:it=>{const M=window.MBModules;if(!M)return [];const t=it.mod.type;if(t==='sticker')return it.mod.data&&it.mod.data.custom?[['custom.text','Texte','text'],['custom.bg','Couleur du fond','color'],['custom.fg','Couleur du texte','color'],['custom.shape','Forme','select',[['pill','Pastille'],['rect','Rectangle'],['ticket','Ticket'],['ellipse','Ovale'],['circle','Rond'],['burst','Éclat'],['cloud','Nuage'],['bubble','Bulle'],['heart','Cœur'],['star','Étoile']]]]:[];return M.FORMS[t]||[]},
+    extras:()=>window.MBModules?[
+      {type:'stamp',name:'Tampon',desc:'Façon passeport : un lieu, une date.',w:46,h:46,data:{text:B().title,sub:'',color:'#c0392b'}},
+      {type:'ticket',name:'Billet souvenir',desc:'Une carte d\'embarquement avec vos villes.',w:130,h:52,data:{fromCode:'CDG',from:'Paris',toCode:'JFK',to:'New York',date:'',flight:'',name:myName()}},
+      {type:'weather',name:'Météo du jour',desc:'Un picto et la température.',w:40,h:46,data:{icon:'eclaircies',temp:'16°C',label:''}},
+      {type:'stats',name:'En chiffres',desc:'Jours, kilomètres, photos : une ligne par chiffre.',w:150,h:34,data:{items:'8 | jours\n120 | photos'}},
+      {type:'sticker',name:'Sticker',desc:'Un mot sur une étiquette colorée.',w:60,h:24,data:{custom:{text:'souvenir',shape:'pill',bg:'#ffd23f',fg:'#2b2b33',font:'bebas'}}},
+      {type:'qr',name:'QR code',desc:'Vers une vidéo ou un album : on le scanne dans le livre.',w:40,h:48,data:{url:'',label:'Scannez-moi'}},
+      {type:'toc',name:'Sommaire',desc:'La liste des chapitres et leurs pages.',w:170,h:150,data:{}}]:[],
+    qr:qrSvg,
+    exportBook:async(data,step)=>{const bb=B();const clean=s=>String(s||'').replace(/\.[^.]+$/,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\- ]+/g,'_').trim().slice(0,40);
+      const info=p=>{p=String(p);if(p.startsWith('sb:')){const r=SBP.get(p.slice(3));if(!r)return null;const q=Math.min(1,2000/Math.max(r.w||1,r.h||1));return {file:(clean(r.name)||'photo')+'-'+r.id.slice(0,6)+'.jpg',w:Math.round((r.w||1)*q),h:Math.round((r.h||1)*q),url:sbUrl(r.path)}}
+        if(p.startsWith('web:')){const w=webPh().get(p.slice(4));if(!w)return null;return {file:(clean(w.n)||'photo')+'-'+String(w.id).slice(0,6)+'.jpg',w:w.w,h:w.h,url:w.f&&/supabase/.test(w.u)?w.u:w.u}}
+        return {file:clean(baseName(p))+'.jpg'}};
+      const res=window.MBIdml.build({title:bb.title,pw:data.pw,ph:data.ph,dbl:data.dbl,spreads:data.spreads,photo:info});const name=clean(bb.title)||'livre';
+      const out=[{name:name+'.idml',data:new Uint8Array(await makeZip(res.files).arrayBuffer())}];const list=[...res.links.entries()];let got=0;const miss=[];
+      for(let i=0;i<list.length;i++){const [ph,file]=list[i];step(`Images : ${i+1} sur ${list.length}…`);const inf=info(ph);try{if(!inf||!inf.url)throw 0;const r=await fetch(inf.url,{mode:'cors'});if(!r.ok)throw 0;out.push({name:'Links/'+file,data:new Uint8Array(await r.arrayBuffer())});got++}catch(e){miss.push(file+(inf&&inf.url?'\t'+inf.url:''))}}
+      out.push({name:'LISEZ-MOI.txt',data:[`${bb.title} — export du ${new Date().toLocaleDateString('fr-FR')}`,'',`1. Ouvrez « ${name}.idml » dans votre logiciel de mise en page.`,`2. Les images apparaissent comme liens manquants : dans le panneau Liens, choisissez « Rééditer les liens vers le dossier » et désignez le dossier « Links ».`,'3. Vérifiez les polices signalées manquantes, puis exportez le PDF pour l\'imprimeur.','',`Contenu : ${res.pages} pages, ${res.stories} blocs de texte, ${list.length} images liées (${got} fournies dans « Links »).`,
+        miss.length?`\nImages à récupérer vous-même (${miss.length}) : elles n'ont pas pu être téléchargées depuis le navigateur. Nom attendu dans « Links », puis adresse :\n${miss.join('\n')}`:'',res.notes.length?`\nÉléments exportés comme blocs vides (${res.notes.length}) :\n${res.notes.join('\n')}`:''].join('\n')});
+      await offerFile(name+'-export.zip',makeZip(out));return `Export prêt : ${res.pages} pages, ${got} image${got>1?'s':''} sur ${list.length}${res.notes.length?` · ${res.notes.length} élément${res.notes.length>1?'s':''} à replacer`:''}. Voir LISEZ-MOI.`},
+    photoSize:p=>{p=String(p);if(p.startsWith('sb:')){const r=SBP.get(p.slice(3));if(!r||!r.w||!r.h)return null;const q=Math.min(1,2000/Math.max(r.w,r.h));return {w:Math.round(r.w*q),h:Math.round(r.h*q)}}if(p.startsWith('web:')){const w=webPh().get(p.slice(4));return w&&w.w&&w.h?{w:w.w,h:w.h}:null}return null},
     live:cloudOn()?{me:{sid:SID,name:myName(),hue:(PROF.me&&PROF.me.hue)||330},open(h){const ch=CLOUD.sb.channel('atelier-'+ownerOf(b)+'-'+id,{config:{broadcast:{self:false},presence:{key:SID}}});
       ch.on('broadcast',{event:'m'},x=>h.msg(x.payload)).on('presence',{event:'sync'},()=>h.peers(Object.values(ch.presenceState()).map(a=>a[0]))).subscribe(st=>{if(st==='SUBSCRIBED')ch.track({sid:SID,name:myName(),hue:(PROF.me&&PROF.me.hue)||330})});
       return {send:m=>{try{ch.send({type:'broadcast',event:'m',payload:m})}catch(e){}},close:()=>{try{CLOUD.sb.removeChannel(ch)}catch(e){}}}}}:null,
     photo:p=>{if(String(p).startsWith('sb:')){const r=SBP.get(p.slice(3));return r?{url:sbUrl(r.path),name:r.name||''}:null}if(String(p).startsWith('web:')){const w=webPh().get(p.slice(4));return w?{url:w.u,name:w.n||''}:null}const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
     canAdd:cloudOn(),
-    addPhotos:async(files,onStep)=>{let ko=0;for(let i=0;i<files.length;i++){onStep(i+1,files.length);try{const r=await MBPhotos.upload(CLOUD.sb,myId(),{book_id:id},files[i],myName());SBP.set(r.id,r)}catch(e){ko++}}return ko},
+    addPhotos:async(files,onStep)=>{let ko=0;const keys=[];for(let i=0;i<files.length;i++){onStep(i+1,files.length);try{const r=await MBPhotos.upload(CLOUD.sb,myId(),{book_id:id},files[i],myName());SBP.set(r.id,r);keys.push('sb:'+r.id)}catch(e){ko++}}return {ko,keys}},
     invite:async hours=>{const token=MBPhotos.rid()+MBPhotos.rid().slice(0,6);const {error}=await CLOUD.sb.from('invites').insert({token,book_id:id,label:b.title,expires_at:new Date(Date.now()+hours*3600e3).toISOString()});if(error)throw error;return location.origin+location.pathname.replace(/[^/]*$/,'')+'depot.html#t='+token},
-    photos:()=>[...[...SBP.values()].map(r=>({p:'sb:'+r.id,name:(r.by_name?r.by_name+' · ':'')+(r.name||''),url:sbUrl(r.thumb),by:r.via!=='compte'?(r.by_name||'invité'):''})),...(B().webPhotos||[]).map(w=>({p:'web:'+w.id,name:w.n||'',url:w.u})),...lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''}))],want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
+    photos:()=>[...[...SBP.values()].map(r=>({p:'sb:'+r.id,name:(r.by_name?r.by_name+' · ':'')+(r.name||''),url:sbUrl(r.thumb),by:r.via!=='compte'?(r.by_name||'invité'):''})),...(B().webPhotos||[]).map(w=>({p:'web:'+w.id,name:w.n||'',url:w.s||w.u})),...lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''}))],want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
     ref:p=>{const l=plById(B())[B().pageLay[p]];return l&&l.cr&&l.img?imgSrc(l.img):''},
     crop:p=>{const l=plById(B())[B().pageLay[p]]||B().pl.find(x=>x.cr&&x.order===p);return l&&l.cr?imgSrc(l.bg||l.img):''},
     layouts:()=>src.map(l=>({id:l.id,name:l.name||'Mise en page',frames:l.frames.map(f=>({k:f.k==='tx'?'tx':'ph',x:f.x,y:f.y,w:f.w,h:f.h,sh:f.sh}))})),
@@ -1899,7 +1994,7 @@ function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);co
       bb.pl.push({id,src:'Atelier',name,w:pw,h:ph,frames:fr,stories,img:'',order:bb.pl.length+1,locked:false});save(bb,true);src.push(bb.pl[bb.pl.length-1]);stories_reset()},
     openText:tk=>{const s=story(tk);Atelier.close();view.tab='redac';if(s){view.rk=spreadKeyOf(s.page);view.rsel=tk}render();scrollUnderTabs('redac')},
     onChange:doc=>{const bb=books.get(id);if(!bb)return;bb.atelier=doc;save(bb,true)},
-    onClose:()=>{view.atelier=null;if(pch){try{CLOUD.sb.removeChannel(pch)}catch(e){}}render()}})}
+    onClose:()=>{view.atelier=null;if(pch){try{CLOUD.sb.removeChannel(pch)}catch(e){}}if(isSimple()){view.noAuto=true;location.hash='#avancement'}render()}})}
 /* ================= Notes des livres (table project_todos) ================= */
 const PJ={todos:new Map(),ok:null};
 const pjTodos=b=>b?(PJ.todos.get(ownerOf(b)+'|'+b.id)||[]):[];
@@ -2163,6 +2258,7 @@ document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-act]');if(!t)return;const act=t.dataset.act;const b=cur();
   if(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA')return;
   switch(act){
+    case 'guide':if(window.Guide)window.Guide.open();break;
     case 'show-new':view.showNew=true;view.newErr='';view.newDraft=null;render();setTimeout(()=>document.getElementById('nb-title')?.focus(),0);break;
     case 'hide-new':view.showNew=false;render();break;
     case 'cycle':{const bk=books.get(t.dataset.book);bk.stages[t.dataset.stage]=ST[bk.stages[t.dataset.stage]||'todo'].next;save(bk);break}
@@ -2170,6 +2266,7 @@ document.addEventListener('click',async ev=>{
       if(t.dataset.mode)view.cdfMode=t.dataset.mode;view.tab=t.dataset.tab;view.sel.clear();view.plpick=null;if(view.tab!=='redac'&&view.rfs){view.rfs=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}render();
       if(view.tab==='redac')scrollUnderTabs('redac');else if(view.tab==='cdf'&&view.cdfMode==='photos')scrollUnderTabs('split');break;
     case 'atelier':openAtelier(b);break;
+    case 'idml':openAtelier(b);setTimeout(()=>{if(window.Atelier.isOpen)Atelier.exportNow()},900);break;
     case 'cl-close':remember(b);b.closed={at:new Date().toISOString(),by:myName()};save(b);toastUndo('Conception clôturée : le chemin de fer est figé.');break;
     case 'cl-open':if(view.armed==='reopen'){view.armed=null;remember(b);delete b.closed;save(b);toast('Conception rouverte.')}else arm('reopen');break;
     case 'cdfmode':switchCdf(t.dataset.mode);break;
@@ -2550,8 +2647,8 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{const t=e.target;const k=t&&t.dataset&&t.dataset.pact;if(!k||!view.accounts)return;
   if(k==='acct-mode')acctDo('profile',t.dataset.id,{mode:t.value}).then(r=>{if(r)toast('Interface enregistrée')});
   if(k==='acct-name')acctDo('profile',t.dataset.id,{name:t.value.trim()}).then(r=>{if(r)toast('Nom enregistré')})});
-window.MB={sb:()=>CLOUD.sb,user:()=>CLOUD.user,url:()=>CLOUD.cfg.supabaseUrl||'',name:()=>myName(),toast};
-window.__atelier={idb:IDB,importPoc,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
+window.MB={sb:()=>CLOUD.sb,user:()=>CLOUD.user,url:()=>CLOUD.cfg.supabaseUrl||'',name:()=>myName(),toast,qr:qrSvg,newId:()=>uid('b'),makeBook:spec=>makeBook(spec).id,open:id=>{location.hash='#livre-'+id;setTimeout(()=>{const b=books.get(id);if(b)openAtelier(b)},60)}};
+window.__atelier={idb:IDB,importPoc,pocEnrich,makeBook,makeZip,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
 document.getElementById('restorepick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books))throw 0;
     for(const bk of d.books){const nb=normBook(bk);const old=books.get(nb.id);if(old)record(old,strip(nb));else record(nb,strip(nb));books.set(nb.id,nb);baseline(nb);

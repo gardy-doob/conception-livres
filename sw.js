@@ -1,8 +1,8 @@
 /* moodbook — hors ligne : l'application s'ouvre sans réseau, avec les photos déjà vues.
    Fichiers du site : le réseau d'abord (toujours la dernière version), la copie gardée sinon.
    Photos en ligne : la copie gardée d'abord (leur adresse ne change jamais). */
-const SHELL = 'mb-shell-v2', IMG = 'mb-img-v1';
-const FILES = ['./', 'app.js', 'atelier.js', 'atelier.css', 'style.css', 'config.js', 'photos.js', 'journal.js', 'depot.html', 'vendor/supabase-2.121.0.js'];
+const SHELL = 'mb-shell-v3', IMG = 'mb-img-v1';
+const FILES = ['./', 'app.js', 'atelier.js', 'atelier.css', 'style.css', 'config.js', 'photos.js', 'journal.js', 'modules.js', 'guide.js', 'idml.js', 'vendor/qrcode-2.0.4.js', 'depot.html', 'vendor/supabase-2.121.0.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => Promise.all(FILES.map(f => fetch(f, { cache: 'reload' }).then(r => r.ok ? c.put(new URL(f, location.href).pathname, r) : null).catch(() => null)))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('mb-shell-') && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

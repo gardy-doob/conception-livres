@@ -932,3 +932,21 @@ body.has-rbar .redac.fx{height:auto}
 .jr-box{position:fixed;inset:0;z-index:400;background:var(--shade);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
 .jr-box[hidden]{display:none}.jr-box img{max-width:100%;max-height:calc(100% - 60px);border-radius:6px}
 @media (max-width:600px){.jr-head h1{font-size:23px}.jr-photos,.jr-photos.n3{grid-template-columns:1fr 1fr}.jr-form .btn{min-height:46px}.jr-new{width:100%}}
+
+/* accueil simple, création guidée */
+.sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:14px}
+.sh-card{display:flex;flex-direction:column;gap:6px;padding:18px;text-decoration:none;color:var(--ink);min-height:96px}
+.sh-card b{font:600 18px/1.2 var(--f-display)}.sh-card:hover{border-color:var(--accent)}
+.gd-back{position:fixed;inset:0;z-index:450;background:var(--shade);display:grid;place-items:center;padding:16px;overflow:auto}
+.gd{width:min(560px,100%);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;max-height:calc(100dvh - 32px);overflow:auto}
+.gd h2{font:700 22px/1.2 var(--f-display);margin:0}.gd-step{font:600 12px/1 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.gd-kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gd-kind{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);color:var(--ink);cursor:pointer;text-align:left;font:inherit}
+.gd-kind[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}.gd-kind small{color:var(--muted)}
+.gd-ch{display:flex;gap:6px;align-items:center}.gd-ch .f{flex:1}
+.gd-list{display:flex;flex-direction:column;gap:6px}
+.gd-foot{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.gd label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+.gd .bar{height:8px;border-radius:8px;background:var(--sunk);overflow:hidden}.gd .bar i{display:block;height:100%;background:var(--accent)}
+@media (max-width:520px){.gd-kinds{grid-template-columns:1fr}}
+.jr-inv{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px}.jr-inv .qr{width:120px;background:#fff;border-radius:8px;padding:6px}.jr-inv .qr svg{display:block;width:100%;height:auto}.jr-inv input{flex:1 1 220px}

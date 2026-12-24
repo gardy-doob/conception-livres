@@ -44,3 +44,13 @@ Nouvel éditeur de pages, ouvert depuis le groupe « Création » d'un livre (co
 - HEIC : décodé dans le navigateur par libheif (`vendor/heic-to-1.6.7.js`, licence LGPL-3.0, chargé seulement quand il sert), puis envoyé en JPEG.
 - Arrivée en cours de route dans l'Atelier : la personne déjà présente envoie ses planches à celle qui arrive.
 - Application de bureau : `desktop/` (Rust, Tauri 2). Compilée pour Mac par le flux « Application de bureau (macOS) », publiée dans la version `app-latest`.
+
+## Modules, composition, vue simple, export
+- Modules du livre de voyage (`modules.js`, repris du POC) : tampons, billet, météo, chiffres, stickers, QR code, sommaire, lieux, cartes (MapLibre + OpenFreeMap, chargés seulement si le livre a des cartes). Panneau « Extras » pour en ajouter et les régler.
+- « Autre composition » : redispose les photos et les textes d'une planche (découpe guidée par le format des photos).
+- Livres en planches doubles : ajout et suppression de doubles pages depuis l'Atelier.
+- Vue simple (profil « simple », ou bouton « Vue simple ») : gros boutons, pas de mesures ni de calques.
+- Création guidée (`guide.js`) et « En faire un livre » depuis le journal : un chapitre par étape ou par entrée.
+- Définition des photos : pastille sur les blocs sous 200 points par pouce, décompte dans le panneau Pages.
+- Fusion bloc par bloc : chaque bloc porte l'heure de sa dernière modification ; deux versions d'une page se fusionnent (retour du hors-ligne, arrivée d'une version en ligne pendant qu'on travaille).
+- Export (`idml.js`) : archive contenant le fichier IDML, le dossier Links et un LISEZ-MOI.

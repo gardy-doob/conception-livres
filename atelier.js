@@ -22,6 +22,7 @@ const I={sel:ic('M3.5 2.5v10l2.8-2.6 1.9 4 1.7-.8-1.9-3.9h3.8z'),txt:ic('M3 4V3h
   lock:ic('M4.5 7.5h7v5.5h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2'),unlock:ic('M4.5 7.5h7v5.5h-7zM6 7.5V5.5a2 2 0 0 1 3.8-.9'),link:ic('M6.8 9.2a2.4 2.4 0 0 0 3.4 0l2-2a2.4 2.4 0 0 0-3.4-3.4l-.8.8M9.2 6.8a2.4 2.4 0 0 0-3.4 0l-2 2a2.4 2.4 0 0 0 3.4 3.4l.8-.8'),
   rotL:ic('M4 3v3.5h3.5M4.2 6.5A5 5 0 1 1 3 9.5'),rotR:ic('M12 3v3.5H8.5M11.8 6.5A5 5 0 1 0 13 9.5'),fill:ic('M2.5 2.5h11v11h-11zM5 5h6v6H5z'),fit:ic('M2.5 2.5h11v11h-11zM4.5 6h7v4h-7z'),
   flipH:ic('M8 2v12M6 4.5 2.5 8 6 11.5zM10 4.5 13.5 8 10 11.5z'),flipV:ic('M2 8h12M4.5 6 8 2.5 11.5 6zM4.5 10 8 13.5 11.5 10z'),
+  extras:ic('M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4 4.3 13.5l.8-4.2L2 6.4l4.2-.5z'),
   swap:ic('M3 5.5h9M9.5 3 12 5.5 9.5 8M13 10.5H4M6.5 8 4 10.5 6.5 13',14),plus:ic('M8 3v10M3 8h10'),front:ic('M8 13V3M4.5 6.5 8 3l3.5 3.5'),backw:ic('M8 3v10M4.5 9.5 8 13l3.5-3.5'),
   alL:ic('M2 3h12M2 6.3h8M2 9.6h12M2 13h7'),alC:ic('M2 3h12M4 6.3h8M2 9.6h12M4.5 13h7'),alR:ic('M2 3h12M6 6.3h8M2 9.6h12M7 13h7'),alJ:ic('M2 3h12M2 6.3h12M2 9.6h12M2 13h12'),trash:ic('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9')};
 
@@ -46,12 +47,22 @@ const editable=it=>!lay(layerOf(it)).locked&&!lay(layerOf(it)).hidden;
 /* ---------- historique ---------- */
 function begin(k){S.pend={k,before:touched(k)?clone(S.doc.spreads[k]):null};return own(k)}
 function cancel(){const p=S.pend;if(!p)return;S.pend=null;if(p.before)S.doc.spreads[p.k]=p.before;else delete S.doc.spreads[p.k]}
-function commit(label){const p=S.pend;if(!p)return;const after=clone(S.doc.spreads[p.k]);
+function stamp(k,was){const sp=S.doc.spreads[k];if(!sp)return;const now=Date.now();const B=new Map(was.map(i=>[i.id,JSON.stringify(i)]));const ids=new Set();
+  for(const it of sp.items){ids.add(it.id);if(B.get(it.id)!==JSON.stringify(it))it.m=now}
+  for(const i of was)if(!ids.has(i.id)){sp.del=sp.del||{};sp.del[i.id]=now}}
+function mergeDocs(mine,theirs){if(!mine)return theirs;if(!theirs)return mine;if((mine.sv||0)!==(theirs.sv||0))return (mine.sv||0)>=(theirs.sv||0)?mine:theirs;   // structure changed on one side: no block merge
+  const out=clone(mine);const keys=new Set([...Object.keys(mine.spreads||{}),...Object.keys(theirs.spreads||{})]);
+  for(const k of keys){const A=mine.spreads[k],B=theirs.spreads[k];if(!A){out.spreads[k]=clone(B);continue}if(!B)continue;const da=A.del||{},db=B.del||{};const ia=new Map(A.items.map(i=>[i.id,i])),ib=new Map(B.items.map(i=>[i.id,i]));const items=[];
+    for(const it of A.items){const o=ib.get(it.id);if(o)items.push((o.m||0)>(it.m||0)?clone(o):it);else if(!(db[it.id]&&db[it.id]>=(it.m||0)))items.push(it)}
+    for(const it of B.items){if(ia.has(it.id))continue;if(!(da[it.id]&&da[it.id]>=(it.m||0)))items.push(clone(it))}
+    out.spreads[k]={items:clone(items)};const del=Object.assign({},db,da);if(Object.keys(del).length)out.spreads[k].del=del}
+  return out}
+function commit(label){const p=S.pend;if(!p)return;stamp(p.k,p.before?p.before.items:itemsOfSeed(p.k));const after=clone(S.doc.spreads[p.k]);
   if(p.before?JSON.stringify(p.before)===JSON.stringify(after):JSON.stringify(after.items)===JSON.stringify(itemsOfSeed(p.k)))return cancel();S.pend=null;
   sendDiff(p.k,p.before?p.before.items:itemsOfSeed(p.k),after.items);S.undo.push({k:p.k,before:p.before,after,label});if(S.undo.length>200)S.undo.shift();S.redo.length=0;changed();touch(p.k)}
 function head(k){return `<span class="at-spn">${esc(spLabel(k))}</span>${touched(k)?'':'<span class="at-seed" title="Cette planche suit encore la conception. Elle devient autonome dès la première modification.">suit la conception</span>'}`}
 function touch(k){const el=spEl(k);if(el)el.querySelector('.at-sph').innerHTML=head(k);const m=S.root.querySelector(`.k-pp[data-k="${k}"] .k-pp-m`);if(m)m.innerHTML=mini(k)}
-function applyHist(h,dir){const st=dir<0?h.before:h.after;{const was=itemsOf(h.k);const now=st?st.items:itemsOfSeed(h.k);sendDiff(h.k,was,now)}if(st)S.doc.spreads[h.k]=clone(st);else delete S.doc.spreads[h.k];S.sel=new Set();S.content=null;S.edit=null;drawSpread(h.k);goTo(h.k,true);changed();chrome()}
+function applyHist(h,dir){const st=dir<0?h.before:h.after;const was=clone(itemsOf(h.k));const wdel=(S.doc.spreads[h.k]&&S.doc.spreads[h.k].del)||null;if(st){S.doc.spreads[h.k]=clone(st);if(wdel)S.doc.spreads[h.k].del=Object.assign({},wdel,S.doc.spreads[h.k].del||{});stamp(h.k,was)}else delete S.doc.spreads[h.k];sendDiff(h.k,was,itemsOf(h.k));S.sel=new Set();S.content=null;S.edit=null;drawSpread(h.k);goTo(h.k,true);changed();chrome()}
 function undo(){const h=S.undo.pop();if(!h)return flash('Rien à annuler');S.redo.push(h);applyHist(h,-1);flash('Annulé : '+h.label)}
 function redo(){const h=S.redo.pop();if(!h)return flash('Rien à rétablir');S.undo.push(h);applyHist(h,1);flash('Rétabli : '+h.label)}
 function changed(){S.dirty=true;setState('Enregistrement…');clearTimeout(S.saveT);S.saveT=setTimeout(flush,700)}
@@ -61,20 +72,20 @@ function flash(t){const e=S.root.querySelector('.at-flash');e.textContent=t;e.cl
 
 /* ---------- rendu ---------- */
 function shell(){const o=S.o;
-  S.root.innerHTML=`<div class="at-top"><button class="at-b" data-a="close" title="Revenir au livre">${I.back}<span>Livre</span></button><b class="at-title">${esc(o.title)}</b><span class="at-tag">Atelier · essai</span>
-      <span class="at-grow"></span><span class="at-peers"></span><span class="at-state"></span>
+  S.root.innerHTML=`<div class="at-top"><button class="at-b" data-a="close" title="Revenir au livre">${I.back}<span>Livre</span></button><b class="at-title">${esc(o.title)}</b>${S.simple?'':'<span class="at-tag">Atelier</span>'}
+      <span class="at-grow"></span><span class="at-peers"></span><span class="at-state"></span>${o.canSwitchMode?`<button class="at-b" data-a="mode" title="${S.simple?'Tous les réglages : calques, mesures, outils':'L\'essentiel : photos, textes, composition'}">${S.simple?'Vue complète':'Vue simple'}</button>`:''}${o.exportBook?`<button class="at-b" data-a="export" title="Fichier à ouvrir dans InDesign pour la finalisation">Exporter</button>`:''}
       <button class="at-b ico" data-a="undo" title="Annuler (⌘Z)">${I.undo}</button><button class="at-b ico" data-a="redo" title="Rétablir (⇧⌘Z)">${I.redo}</button>
       <span class="at-zoom"><button class="at-b ico" data-a="zout" title="Réduire">−</button><button class="at-b" data-a="zfit" title="Ajuster la planche à la fenêtre"><span class="at-zv"></span></button><button class="at-b ico" data-a="zin" title="Agrandir">+</button></span></div>
     <div class="at-ctl"></div>
     <div class="at-body"><div class="at-tools" role="toolbar" aria-label="Outils">${[['sel','Sélection (V)'],['txt','Texte (T)'],['hand','Main (H, ou Espace maintenu)']].map(([t,l])=>`<button class="at-tool" data-a="tool" data-t="${t}" title="${l}" aria-label="${l}">${I[t]}</button>`).join('')}</div>
       <div class="at-stage" tabindex="0"><div class="at-flow"></div></div>
-      <aside class="at-side"><div class="at-tabs" role="tablist">${[['pages','Pages'],['photos','Photos'],['layers','Calques'],['type','Texte']].map(([t,l])=>`<button class="at-tab" role="tab" data-a="panel" data-p="${t}" title="${l}">${I[t]}<span>${l}</span></button>`).join('')}</div><div class="at-panel"></div></aside></div>
+      <aside class="at-side"><div class="at-tabs" role="tablist">${[['pages','Pages'],['photos','Photos'],['layers','Calques'],['type','Texte'],['extras','Extras']].filter(([t])=>!(S.simple&&t==='layers')).map(([t,l])=>`<button class="at-tab" role="tab" data-a="panel" data-p="${t}" title="${l}">${I[t]}<span>${l}</span></button>`).join('')}</div><div class="at-panel"></div></aside></div>
     <div class="at-flash" role="status"></div>`;
   S.stage=S.root.querySelector('.at-stage');S.flow=S.root.querySelector('.at-flow');
   S.flow.innerHTML=S.keys.map(k=>`<section class="at-sp" data-k="${k}"><header class="at-sph"></header><div class="at-sheet"><div class="at-in"></div></div></section>`).join('');
-  S.io=new IntersectionObserver(es=>{for(const e of es){const k=+e.target.dataset.k;if(e.isIntersecting){S.vis.add(k);drawSpread(k)}else{S.vis.delete(k);if(!hasSel(k)&&S.edit==null)e.target.querySelector('.at-in').innerHTML='';e.target.dataset.drawn=''}}},{root:S.stage,rootMargin:'120% 0px'});
+  S.io=new IntersectionObserver(es=>{for(const e of es){const k=+e.target.dataset.k;if(e.isIntersecting){S.vis.add(k);drawSpread(k)}else{S.vis.delete(k);if(!hasSel(k)&&S.edit==null){unmountMods(k);e.target.querySelector('.at-in').innerHTML=''}e.target.dataset.drawn=''}}},{root:S.stage,rootMargin:'120% 0px'});
   S.flow.querySelectorAll('.at-sp').forEach(e=>S.io.observe(e));
-  setZoom(S.z,true);chrome();
+  bindStage();setZoom(S.z,true);chrome();
 }
 const hasSel=k=>S.selK===k&&S.sel.size>0;
 const spEl=k=>S.flow.querySelector(`.at-sp[data-k="${k}"]`);
@@ -100,19 +111,29 @@ function paraCss(p){return `font-size:${p.sz||10}px;line-height:${p.ld||Math.rou
 function txtParas(it){const t=it.tx||{};if(t.tk&&S.o.text){const ps=S.o.text(t.tk);if(ps&&ps.length)return ps.map((x,i)=>Object.assign({},(t.paras||[])[Math.min(i,(t.paras||[]).length-1)]||{},{t:x}))}return t.paras||[]}
 function txtHtml(it){const t=it.tx||{};const ins=t.ins||[0,0,0,0];const ps=txtParas(it);
   return `<div class="k-tx" style="padding:${ins[0]}px ${ins[3]}px ${ins[2]}px ${ins[1]}px;justify-content:${{c:'center',b:'flex-end'}[t.vj]||'flex-start'}">${ps.length&&ps.some(p=>p.t)?ps.map(p=>`<p style="${paraCss(p)}">${esc(p.t)||'<br>'}</p>`).join(''):`<p class="tph" style="${paraCss(ps[0]||{})}">Texte</p>`}</div>`}
-function itemHtml(it){const L=lay(layerOf(it));if(L.hidden)return '';
-  return `<div class="it ${it.k} ${L.locked?'lk':''}" data-id="${it.id}" style="${itemCss(it)}"><div class="it-b" style="${boxCss(it)}">${it.k==='img'?imgHtml(it):it.k==='txt'?txtHtml(it):it.lb?`<span class="it-lb">${esc(it.lb)}</span>`:''}</div>${it.sk&&it.sk.w?`<div class="it-sk" style="${skCss(it)}"></div>`:''}</div>`}
+/* Modules (tampons, billet, cartes, sommaire…) : dessinés par l'application à 3 px par mm, puis ramenés à l'échelle de la page */
+const MS=3*PT;
+function modHtml(it){const h=it.mod&&S.o.moduleHtml?S.o.moduleHtml(it):'';return h?`<div class="modw" style="width:${it.w*MS}px;height:${it.h*MS}px;transform:scale(${1/MS});${S.o.moduleVars||''}">${h}</div>`:''}
+function unmountMods(k){const a=S.mounts.get(k);if(a){a.forEach(fn=>{try{fn()}catch(e){}});S.mounts.delete(k)}}
+function mountMods(k){if(!S.o.mountModule)return;const el=spEl(k);const a=[];for(const it of itemsOf(k)){if(!it.mod)continue;const n=el.querySelector(`.it[data-id="${it.id}"] .modw`);if(!n)continue;try{const un=S.o.mountModule(it,n,S.z);if(un)a.push(un)}catch(e){}}if(a.length)S.mounts.set(k,a)}
+// Définition d'une photo dans son bloc, en points par pouce à la taille imprimée
+function ppiOf(it){const c=it.img;if(!c||!c.p||!S.o.photoSize)return null;const z=S.o.photoSize(c.p);if(!z||!z.w||!z.h)return null;const q=c.r===90||c.r===270;const pw=q?z.h:z.w,ph=q?z.w:z.h;
+  const sc=(c.fit==='fit'?Math.min(it.w/pw,it.h/ph):Math.max(it.w/pw,it.h/ph))*(c.z||1);return 72/sc}
+const LOW=200,BAD=140;
+function lowRes(){const out=[];for(const k of S.keys)for(const it of itemsOf(k)){if(it.k!=='img')continue;const q=ppiOf(it);if(q&&q<LOW)out.push({k,id:it.id,q})}return out}
+function itemHtml(it){const L=lay(layerOf(it));if(L.hidden)return '';const mh=it.k==='box'&&it.mod?modHtml(it):'';const q=it.k==='img'?ppiOf(it):null;
+  return `<div class="it ${it.k} ${mh?'mod':''} ${L.locked?'lk':''}" data-id="${it.id}" style="${itemCss(it)}"><div class="it-b" style="${mh?(it.fx||it.fy?`transform:scale(${it.fx?-1:1},${it.fy?-1:1})`:''):boxCss(it)}">${it.k==='img'?imgHtml(it):it.k==='txt'?txtHtml(it):mh||(it.lb?`<span class="it-lb">${esc(it.lb)}</span>`:'')}</div>${!mh&&it.sk&&it.sk.w?`<div class="it-sk" style="${skCss(it)}"></div>`:''}${q&&q<LOW?`<span class="ppi ${q<BAD?'bad':''}" title="À cette taille, la photo sera imprimée à ${Math.round(q)} points par pouce. Visez 250 à 300.">${Math.round(q)} ppp</span>`:''}</div>`}
 function folioHtml(k){if(lay('folio').hidden)return '';const d=S.doc;const [l,r]=pagesOf(k);const y=d.ph-34;const ok=p=>isNum(p)&&(S.dbl||p>1);return (ok(l)?`<span class="k-folio" style="left:28px;top:${y}px">${l}</span>`:'')+(ok(r)?`<span class="k-folio r" style="left:${2*d.pw-28}px;top:${y}px">${r}</span>`:'')}
-function drawSpread(k){const el=spEl(k);if(!el)return;const d=S.doc;const [l,r]=pagesOf(k);
+function drawSpread(k){const el=spEl(k);if(!el)return;unmountMods(k);const d=S.doc;const [l,r]=pagesOf(k);
   el.querySelector('.at-sph').innerHTML=head(k);
   const ref=p=>{const u=isNum(p)&&!lay('ref').hidden&&!touched(k)&&S.o.ref?S.o.ref(p):'';return u?`<img class="k-pg-ref" src="${esc(u)}" alt="" draggable="false">`:''};
   const inn=el.querySelector('.at-in');
   inn.innerHTML=(l?`<div class="k-pg l" style="left:0;width:${d.pw}px;height:${d.ph}px" data-p="${l}">${ref(l)}</div>`:'')+(r?`<div class="k-pg r" style="left:${d.pw}px;width:${d.pw}px;height:${d.ph}px" data-p="${r}">${ref(r)}</div>`:'')+
     itemsOf(k).map(itemHtml).join('')+folioHtml(k)+`<div class="at-over"></div>`;
-  el.dataset.drawn='1';if(S.selK===k)drawSel();for(const [sid,p] of S.peers)if(p.k===k)drawCursor(sid);if(inn.querySelector('[data-wait]'))waitPhotos();
+  el.dataset.drawn='1';if(S.selK===k)drawSel();for(const [sid,p] of S.peers)if(p.k===k)drawCursor(sid);if(inn.querySelector('[data-wait]'))waitPhotos();mountMods(k);
 }
 function waitPhotos(){clearTimeout(S.waitT);S.waitT=setTimeout(()=>{if(!S)return;S.tries=S.tries||new Map();for(const k of S.vis){const el=spEl(k);if(!el||!el.querySelector('[data-wait]'))continue;const n=(S.tries.get(k)||0)+1;if(n>12)continue;S.tries.set(k,n);if(!S.drag&&S.edit==null&&!hasSel(k))drawSpread(k);else waitPhotos()}},1800)}
-function redrawItem(k,it){const el=spEl(k);const n=el&&el.querySelector(`.it[data-id="${it.id}"]`);if(!n)return drawSpread(k);const t=document.createElement('div');t.innerHTML=itemHtml(it);if(t.firstChild)n.replaceWith(t.firstChild);else n.remove()}
+function redrawItem(k,it){if(it.mod)return drawSpread(k);const el=spEl(k);const n=el&&el.querySelector(`.it[data-id="${it.id}"]`);if(!n)return drawSpread(k);const t=document.createElement('div');t.innerHTML=itemHtml(it);if(t.firstChild)n.replaceWith(t.firstChild);else n.remove()}
 function moveNode(k,it){const n=spEl(k).querySelector(`.it[data-id="${it.id}"]`);if(n)n.style.cssText=itemCss(it)}
 
 /* ---------- sélection ---------- */
@@ -131,7 +152,16 @@ function drawSel(){const k=S.selK;if(k==null)return;const el=spEl(k);const ov=el
 
 /* ---------- barre de contrôle (les réglages gardés) ---------- */
 function fld(l,a,v,u,w,t){return `<label class="cf" title="${t||l}"><span>${l}</span><input data-f="${a}" value="${v}" inputmode="decimal" style="width:${w||66}px" autocomplete="off">${u?`<em>${u}</em>`:''}</label>`}
+function big(a,label,icon,extra){return `<button class="at-big" data-a="${a}" ${extra||''}>${icon||''}<span>${label}</span></button>`}
+function simpleCtl(it,n){
+  if(n>1)return `<span class="at-hint">${n} blocs sélectionnés</span>${big('del','Supprimer',I.trash)}`;
+  if(!it)return `${S.o.canAdd?`<label class="at-big">${I.photos}<span>Ajouter des photos</span><input type="file" data-f="addhere" accept="image/*" multiple hidden></label>`:''}${big('addtxt','Ajouter un texte',I.txt)}${big('shuffle','Autre composition',I.swap)}${S.o.canStructure?big('addsp','Ajouter une double page',I.plus):''}${S.busyPh?`<span class="at-hint" role="status">${esc(S.busyPh)}</span>`:'<span class="at-hint">Touchez une photo ou un texte pour le modifier.</span>'}`;
+  const q=it.k==='img'?ppiOf(it):null;
+  if(it.k==='img')return `${it.img&&it.img.p?big('crop','Recadrer',I.fit):''}${big('pickph',hasImg(it)?'Changer la photo':'Choisir une photo',I.photos)}${big('rot','Pivoter',I.rotR,'data-d="90"')}${big('del','Supprimer',I.trash)}${q&&q<LOW?`<span class="at-hint warn">Photo ${q<BAD?'trop petite':'un peu juste'} pour cette taille. Réduisez le bloc ou choisissez-en une autre.</span>`:''}`;
+  if(it.k==='txt')return `${big('edit','Écrire',I.txt)}${big('t-size','Plus petit','<b>A−</b>','data-d="-1"')}${big('t-size','Plus grand','<b>A+</b>','data-d="1"')}${[['l',I.alL,'À gauche'],['c',I.alC,'Centré'],['r',I.alR,'À droite']].map(([a,i,l])=>`<button class="at-big" data-a="t-al" data-v="${a}" title="${l}" aria-label="${l}">${i}</button>`).join('')}${big('del','Supprimer',I.trash)}`;
+  return `${it.mod?big('panelx','Modifier',I.extras):''}${big('del','Supprimer',I.trash)}`}
 function ctl(){const its=selItems();const c=S.root.querySelector('.at-ctl');const it=its.length===1?its[0]:null;
+  if(S.simple){c.innerHTML=simpleCtl(it,its.length);return}
   if(!it){c.innerHTML=`<span class="at-hint">${its.length>1?`${its.length} blocs sélectionnés · glissez pour les déplacer ensemble`:S.tool==='txt'?'Texte : tracez un bloc sur la page, puis écrivez':S.tool==='hand'?'Main : glissez pour vous déplacer':'Sélection : cliquez un bloc · double-clic sur une photo pour la cadrer dans son bloc · ⌘ + molette pour zoomer'}</span>`;return}
   const px=it.k==='img'?(it.x):it.x;const pg=it.x+it.w/2>=S.doc.pw&&pagesOf(S.selK)[0]?1:0;const sk=it.sk||{w:0,c:'#1a1e29',st:'solid'};const im=it.k==='img'&&it.img&&it.img.p?it.img:null;
   c.innerHTML=`<div class="cg">${fld('X','x',fr(mm(px)),'mm')}${fld('Y','y',fr(mm(it.y)),'mm')}</div>
@@ -140,6 +170,7 @@ function ctl(){const its=selItems();const c=S.root.querySelector('.at-ctl');cons
     <div class="cg"><label class="cc" title="Couleur de fond"><span>Fond</span><input type="color" data-f="fill" value="${it.fill||'#ffffff'}"><button class="at-b ico sm ${it.fill?'':'on'}" data-a="nofill" title="Sans fond">∅</button></label>
       <label class="cc" title="Couleur du contour"><span>Contour</span><input type="color" data-f="skc" value="${sk.c||'#1a1e29'}"></label>${fld('','skw',fr(sk.w||0),'pt',50,'Épaisseur du contour')}
       <select data-f="skst" title="Type de contour"><option value="solid" ${sk.st==='solid'||!sk.st?'selected':''}>Continu</option><option value="dash" ${sk.st==='dash'?'selected':''}>Tirets</option><option value="dot" ${sk.st==='dot'?'selected':''}>Pointillés</option></select></div>
+    ${(()=>{const q=it.k==='img'?ppiOf(it):null;return q?`<div class="cg"><span class="at-hint ${q<LOW?'warn':''}" title="Définition de la photo à cette taille d'impression. Visez 250 à 300 points par pouce.">${Math.round(q)} ppp${q<BAD?' · trop petite':q<LOW?' · un peu juste':''}</span></div>`:''})()}
     <div class="cg">${fld('Coins','rad',fr(mm(it.rad||0)),'mm',58,'Rayon des coins')}${fld('Opacité','op',it.op==null?100:it.op,'%',56)}</div>
     ${im?`<div class="cg"><button class="at-b sm ${im.fit!=='fit'?'on':''}" data-a="fit" data-m="fill" title="Remplir le bloc proportionnellement">${I.fill}<span>Remplir</span></button><button class="at-b sm ${im.fit==='fit'?'on':''}" data-a="fit" data-m="fit" title="Ajuster le contenu proportionnellement">${I.fit}<span>Ajuster</span></button>${fld('Échelle','iz',Math.round((im.z||1)*100),'%',58,'Échelle de la photo dans son bloc')}<button class="at-b ico sm" data-a="irot" title="Quart de tour de la photo dans son bloc">${I.rotR}</button></div>`:''}
     <div class="cg"><button class="at-b ico sm" data-a="front" title="Mettre au premier plan">${I.front}</button><button class="at-b ico sm" data-a="backw" title="Mettre à l'arrière-plan">${I.backw}</button><button class="at-b ico sm" data-a="del" title="Supprimer (Suppr)">${I.trash}</button></div>`}
@@ -163,18 +194,24 @@ function panel(){const p=S.root.querySelector('.at-panel');const k=S.cur;
   S.root.querySelectorAll('.at-tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.p===S.panel));
   if(S.panel==='pages'){const pv=pagesOf(k).filter(isNum);const lays=S.o.layouts?S.o.layouts():[];
     p.innerHTML=`<h3>Pages</h3><div class="k-pp-list">${S.keys.map(q=>`<button class="k-pp ${q===k?'on':''}" data-a="goto" data-k="${q}"><span class="k-pp-m">${mini(q)}</span><span class="k-pp-l">${esc(spLabel(q))}</span></button>`).join('')}</div>
+      <div class="k-pf"><button class="at-b on" data-a="shuffle" title="Redispose les photos et les textes de la planche affichée">${I.swap}<span>Autre composition</span></button>${S.o.canStructure?`<button class="at-b on" data-a="addsp" title="Ajoute une double page après la planche affichée">${I.plus}<span>Double page</span></button>${k!==0&&S.keys.length>2?`<button class="at-b on" data-a="delsp">${S.armed==='delsp'?'Confirmer la suppression':'Supprimer la planche'}</button>`:''}`:''}</div>
+      ${(()=>{const low=lowRes();return low.length?`<button class="at-b warnb" data-a="nextlow">${low.length} photo${low.length>1?'s':''} trop petite${low.length>1?'s':''} pour sa taille · voir</button>`:''})()}
       ${S.o.saveLayout&&pv.length?`<h3>Mise en page</h3><div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div><button class="at-b" data-a="savelay" title="Garde les blocs de cette page comme modèle, à poser sur d'autres pages">${I.plus}<span>Enregistrer comme mise en page</span></button>`:''}
       ${lays.length&&pv.length?`<h3>Changer la mise en page</h3>${S.o.saveLayout?'':`<div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div>`}<div class="k-lay-list">${lays.map(l=>`<button class="k-lay" data-a="relay" data-l="${esc(l.id)}" title="${esc(l.name)}"><span class="k-lay-m" style="aspect-ratio:${S.doc.pw}/${S.doc.ph}">${l.frames.map(f=>`<i class="f-${f.k}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.w*100}%;height:${f.h*100}%"></i>`).join('')}</span><span>${esc(l.name)}</span></button>`).join('')}</div>`:''}`;
     const on=p.querySelector('.k-pp.on');if(on)on.scrollIntoView({block:'nearest'})}
   else if(S.panel==='photos'){const all=S.o.photos?S.o.photos():[];const used=new Set();for(const q of S.keys)for(const it of itemsOf(q))if(it.k==='img'&&it.img&&it.img.p)used.add(it.img.p);
     const list=all.filter(x=>!S.onlyFree||!used.has(x.p));
-    const tools=S.o.canAdd?`<div class="k-pf"><label class="at-b on" title="Envoie une version de travail en ligne : la photo est disponible sur tous vos appareils">${I.plus}<span>Ajouter des photos</span><input type="file" data-f="addph" accept="image/*" multiple hidden></label><button class="at-b on" data-a="invite" title="Crée un lien : la personne dépose ses photos depuis son téléphone, sans compte">Inviter à déposer</button></div>${S.busyPh?`<p class="at-note" role="status">${esc(S.busyPh)}</p>`:''}${S.inviteUrl?`<div class="at-inv"><p class="at-note">Lien de dépôt, valable 48 heures. Envoyez-le par message :</p><input readonly value="${esc(S.inviteUrl)}" onfocus="this.select()"><button class="at-b on" data-a="copyinv">Copier le lien</button></div>`:''}`:'';
-    p.innerHTML=`<h3>Photos</h3>${tools}${all.length?`<label class="chk"><input type="checkbox" data-f="onlyfree" ${S.onlyFree?'checked':''}> Seulement les photos pas encore placées</label><p class="at-note">Glissez une photo sur un bloc pour la placer, ou sur la page pour créer un bloc.</p><div class="k-ph-grid">${list.slice(0,400).map(x=>`<div class="k-ph ${used.has(x.p)?'used':''}" draggable="true" data-p="${esc(x.p)}" title="${esc(x.name)}">${x.by?`<b class="by">${esc(x.by)}</b>`:''}${x.url?`<img src="${esc(x.url)}" alt="" loading="lazy" draggable="false">`:`<span>${esc(x.name)}</span>`}</div>`).join('')}</div>${list.length>400?`<p class="at-note">${list.length-400} autres photos non affichées.</p>`:''}`:`<p class="at-note">Aucune photo pour l'instant. Ajoutez-en, ou invitez quelqu'un à déposer les siennes.</p>`}`;
+    const tools=S.o.canAdd?`<div class="k-pf"><label class="at-b on" title="Envoie une version de travail en ligne : la photo est disponible sur tous vos appareils">${I.plus}<span>Ajouter des photos</span><input type="file" data-f="addph" accept="image/*" multiple hidden></label><button class="at-b on" data-a="invite" title="Crée un lien : la personne dépose ses photos depuis son téléphone, sans compte">Inviter à déposer</button></div>${S.busyPh?`<p class="at-note" role="status">${esc(S.busyPh)}</p>`:''}${S.inviteUrl?`<div class="at-inv"><p class="at-note">Lien de dépôt, valable 48 heures. Envoyez-le par message :</p><input readonly value="${esc(S.inviteUrl)}" onfocus="this.select()"><button class="at-b on" data-a="copyinv">Copier le lien</button>${S.o.qr?`<div class="at-qr">${S.o.qr(S.inviteUrl)}</div><p class="at-note">Ou faites scanner ce code.</p>`:''}</div>`:''}`:'';
+    p.innerHTML=`<h3>Photos</h3>${tools}${all.length?`<label class="chk"><input type="checkbox" data-f="onlyfree" ${S.onlyFree?'checked':''}> Seulement les photos pas encore placées</label><p class="at-note">${selItems().length===1&&selItems()[0].k==='img'?'Cliquez une photo pour la mettre dans le bloc sélectionné.':'Cliquez une photo pour l\'ajouter à la planche, ou glissez-la sur un bloc.'}</p><div class="k-ph-grid">${list.slice(0,400).map(x=>`<div class="k-ph ${used.has(x.p)?'used':''}" draggable="true" data-a="useph" data-p="${esc(x.p)}" title="${esc(x.name)}">${x.by?`<b class="by">${esc(x.by)}</b>`:''}${x.url?`<img src="${esc(x.url)}" alt="" loading="lazy" draggable="false">`:`<span>${esc(x.name)}</span>`}</div>`).join('')}</div>${list.length>400?`<p class="at-note">${list.length-400} autres photos non affichées.</p>`:''}`:`<p class="at-note">Aucune photo pour l'instant. Ajoutez-en, ou invitez quelqu'un à déposer les siennes.</p>`}`;
     clearTimeout(S.phT);const miss=list.slice(0,400).filter(x=>!x.url);if(miss.length){if(S.o.want)miss.forEach(x=>S.o.want(x.p));S.phT=setTimeout(()=>{if(S&&S.panel==='photos'&&!S.drag){const g=S.root.querySelector('.at-panel');const sc=g.scrollTop;panel();g.scrollTop=sc}},1600)}}
   else if(S.panel==='layers'){const n={};for(const it of itemsOf(k))n[layerOf(it)]=(n[layerOf(it)]||0)+1;
     p.innerHTML=`<h3>Calques</h3><p class="at-note">Du dessus vers le dessous. Un calque verrouillé ne peut plus être sélectionné.</p><div class="ly-list">${LAYERS.map(([id,nm])=>{const L=lay(id);return `<div class="ly ${L.hidden?'off':''}"><button class="at-b ico sm" data-a="lyeye" data-l="${id}" title="${L.hidden?'Afficher':'Masquer'}">${L.hidden?I.eyeoff:I.eye}</button><button class="at-b ico sm ${L.locked?'on':''}" data-a="lylock" data-l="${id}" title="${L.locked?'Déverrouiller':'Verrouiller'}" ${id==='folio'?'disabled':''}>${L.locked?I.lock:I.unlock}</button><span class="ly-n">${nm}</span><span class="ly-c">${id==='folio'?'auto':(n[id]||0)}</span></div>`}).join('')}
       ${S.o.ref?`<div class="ly ${lay('ref').hidden?'off':''}"><button class="at-b ico sm" data-a="lyeye" data-l="ref" title="Afficher ou masquer">${lay('ref').hidden?I.eyeoff:I.eye}</button><span class="at-b ico sm" style="visibility:hidden"></span><span class="ly-n">Aperçu d'origine</span><span class="ly-c">repère</span></div>`:''}</div>
       ${selItems().length?`<h3>Bloc sélectionné</h3><div class="k-seg col">${LAYERS.filter(l=>l[0]!=='folio').map(([id,nm])=>`<button data-a="tolayer" data-l="${id}" aria-pressed="${selItems().every(i=>layerOf(i)===id)}">${nm}</button>`).join('')}</div>`:''}`}
+  else if(S.panel==='extras'){const one=selItems().length===1&&selItems()[0].mod?selItems()[0]:null;const ex=S.o.extras?S.o.extras():[];const form=one&&S.o.moduleForm?S.o.moduleForm(one):null;
+    const get=(key)=>{let o=one.mod.data||{};for(const q of key.split('.'))o=o==null?o:o[q];return o==null?'':o};
+    p.innerHTML=`<h3>Extras</h3>${one?`<p class="at-note">${esc(one.lb||'Élément sélectionné')}</p>${form&&form.length?form.map(([key,label,kind,opts])=>kind==='select'?`<label class="mf"><span>${esc(label)}</span><select data-f="mod" data-key="${esc(key)}">${opts.map(([a,b])=>`<option value="${esc(a)}" ${String(get(key))===String(a)?'selected':''}>${esc(b)}</option>`).join('')}</select></label>`:kind==='textarea'?`<label class="mf"><span>${esc(label)}</span><textarea data-f="mod" data-key="${esc(key)}" rows="4">${esc(get(key))}</textarea></label>`:`<label class="mf"><span>${esc(label)}</span><input type="${kind==='color'?'color':kind==='date'?'date':'text'}" data-f="mod" data-key="${esc(key)}" value="${esc(get(key))}"></label>`).join(''):'<p class="at-note">Cet élément se remplit tout seul à partir du livre.</p>'}`:'<p class="at-note">Choisissez un élément : il se pose sur la planche affichée, puis se déplace et se tourne comme une photo.</p>'}
+      ${ex.length?`<h3>Ajouter</h3><div class="ex-list">${ex.map((x,i)=>`<button class="ex" data-a="addmod" data-i="${i}"><b>${esc(x.name)}</b><small>${esc(x.desc||'')}</small></button>`).join('')}</div>`:''}`}
   else{const it=selItems().length===1&&selItems()[0].k==='txt'?selItems()[0]:null;
     if(!it){p.innerHTML=`<h3>Texte</h3><p class="at-note">Sélectionnez un bloc de texte, ou prenez l'outil Texte (T) et tracez un bloc sur la page.</p>`;return}
     const t=it.tx||{};const p0=(t.paras&&t.paras[S.para||0])||(t.paras&&t.paras[0])||{};const linked=!!t.tk;
@@ -313,6 +350,58 @@ function relayout(page,lid){const l=(S.o.layouts()||[]).find(x=>x.id===lid);if(!
   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const [a,b] of map){const from=before.get(a);const n=el.querySelector(`.it[data-id="${b}"]`);if(!from||!n)continue;const to=n.getBoundingClientRect();n.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width},${from.height/to.height})`,transformOrigin:'0 0'},{transform:'none',transformOrigin:'0 0'}],{duration:380,easing:'cubic-bezier(.2,.7,.2,1)'})}
   flash(lost>0?`Mise en page changée · ${lost} photo${lost>1?'s':''} sans bloc, à replacer depuis le panneau Photos`:'Mise en page changée')}
 
+/* ---------- composition automatique : découpe de la page guidée par le format des photos ; chaque graine donne une variante ---------- */
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function splitBox(items,box,R,G){if(items.length===1)return [box];const wide=box.w/box.h;const vertical=R()<(wide>1.15?.8:wide<.85?.2:.5);
+  const k=Math.max(1,Math.min(items.length-1,Math.round(items.length/2+(R()-.5)*(items.length-1))));const A=items.slice(0,k),B=items.slice(k);
+  const pref=g=>vertical?g.reduce((q,i)=>q+i.ar,0):g.reduce((q,i)=>q+1/i.ar,0);let f=pref(A)/(pref(A)+pref(B));f=Math.max(.25,Math.min(.75,f+(R()-.5)*.16));
+  if(vertical){const w1=(box.w-G)*f;return [...splitBox(A,{x:box.x,y:box.y,w:w1,h:box.h},R,G),...splitBox(B,{x:box.x+w1+G,y:box.y,w:box.w-w1-G,h:box.h},R,G)]}
+  const h1=(box.h-G)*f;return [...splitBox(A,{x:box.x,y:box.y,w:box.w,h:h1},R,G),...splitBox(B,{x:box.x,y:box.y+h1+G,w:box.w,h:box.h-h1-G},R,G)]}
+// photos : [{ar}] ; texts : [{role}] ; sides : [page de gauche ?, page de droite ?]. Renvoie {photos:[bloc], texts:[bloc]} dans l'ordre reçu, en points.
+function composeSpread(photos,texts,seed,PW,PH,sides){const R=rng(seed),G=pt(4),P=new Array(photos.length),T=new Array(texts.length);
+  const m=pt(14+Math.round(R()*8));const n=photos.length;const ph=photos.map((p,i)=>({ar:p.ar||1.5,i}));
+  const page=side=>({x:side*PW+m,y:m,w:PW-2*m,h:PH-2*m});
+  const textBox=box=>{if(!texts.length)return box;const top=R()<.5,th=Math.min(box.h*.32,pt(16+texts.length*12));const tb={x:box.x,y:top?box.y:box.y+box.h-th,w:box.w,h:th};
+    let y=tb.y;const hs=texts.map(t=>t.role==='title'?2.2:t.role==='body'?2.4:1),tot=hs.reduce((a,b)=>a+b,0);
+    texts.forEach((t,i)=>{const h=(tb.h-G*(texts.length-1))*hs[i]/tot;T[i]={x:tb.x,y,w:tb.w,h};y+=h+G});
+    return {x:box.x,y:top?box.y+th+G*2:box.y,w:box.w,h:box.h-th-G*2}};
+  const place=(items,box)=>{if(items.length)splitBox(items,box,R,G).forEach((r,j)=>{P[items[j].i]=r})};
+  if(!(sides[0]&&sides[1])){place(ph,textBox(page(sides[1]?1:0)));return {photos:P,texts:T}}
+  let mode='split';const landscape=ph.findIndex(p=>p.ar>1.3);
+  if(n===1||(n>=3&&landscape>=0&&R()<.18))mode='pano';else if(n>=2&&R()<.22)mode='hero';
+  const textSide=R()<.5?0:1;
+  if(mode==='pano'){const pi=Math.max(0,landscape),rest=ph.filter((_,i)=>i!==pi);const hh=rest.length||texts.length?PH*(.5+R()*.15):PH;
+    P[ph[pi].i]={x:0,y:0,w:PW*2,h:hh};
+    if(rest.length||texts.length){let box={x:m,y:hh+G*2,w:PW*2-2*m,h:PH-hh-G*2-m};
+      if(texts.length){const tw=box.w*.32,tb={x:textSide?box.x+box.w-tw:box.x,y:box.y,w:tw,h:box.h};let y=tb.y;texts.forEach((t,i)=>{const h=(tb.h-G*(texts.length-1))/texts.length;T[i]={x:tb.x,y,w:tb.w,h};y+=h+G});
+        box={x:textSide?box.x:box.x+tw+G*2,y:box.y,w:box.w-tw-G*2,h:box.h}}
+      if(rest.length)place(rest.map(p=>({ar:Math.max(p.ar,.9),i:p.i})),box)}
+    return {photos:P,texts:T}}
+  if(mode==='hero'){const heroSide=R()<.5?0:1,hi=Math.floor(R()*n);const rest=ph.filter((_,i)=>i!==hi);P[ph[hi].i]={x:heroSide*PW,y:0,w:PW,h:PH};place(rest,textBox(page(1-heroSide)));return {photos:P,texts:T}}
+  const k=n<=1?n:Math.max(1,Math.min(n-1,Math.round(n/2+(R()-.5)*(n>3?2:1))));const left=ph.slice(0,k),right=ph.slice(k);
+  if(!right.length){place(left,textBox(page(0)));return {photos:P,texts:T}}
+  const lb=textSide===0?textBox(page(0)):page(0),rb=textSide===1?textBox(page(1)):page(1);place(left,lb);place(right,rb);return {photos:P,texts:T}}
+function roleOf(it){const t=it.tx||{};if(t.role)return /title/.test(t.role)?'title':t.role==='body'?'body':'other';const mx=Math.max(0,...(t.paras||[]).map(p=>p.sz||10));return mx>=18?'title':'body'}
+function flipFrom(k){const m=new Map();const el=spEl(k);if(el)el.querySelectorAll('.it').forEach(n=>m.set(n.dataset.id,n.getBoundingClientRect()));return m}
+function flipTo(k,before){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const el=spEl(k);if(!el)return;for(const [id,from] of before){const n=el.querySelector(`.it[data-id="${id}"]`);if(!n||!from.width)continue;const to=n.getBoundingClientRect();if(!to.width)continue;
+    if(Math.abs(from.left-to.left)+Math.abs(from.top-to.top)+Math.abs(from.width-to.width)+Math.abs(from.height-to.height)<1)continue;
+    n.animate([{transform:`translate(${(from.left-to.left)/S.z}px,${(from.top-to.top)/S.z}px) scale(${from.width/to.width},${from.height/to.height})`,transformOrigin:'0 0'},{transform:'none',transformOrigin:'0 0'}],{duration:380,easing:'cubic-bezier(.2,.7,.2,1)'})}}
+function recompose(k){const d=S.doc;const [l,r]=pagesOf(k);const before=flipFrom(k);const items=begin(k);const imgs=items.filter(i=>i.k==='img'&&editable(i)),txs=items.filter(i=>i.k==='txt'&&editable(i));
+  if(!imgs.length){cancel();flash('Ajoutez d\'abord des photos sur cette planche');return}
+  const ar=i=>{const z=i.img&&i.img.p&&S.o.photoSize?S.o.photoSize(i.img.p):null;return z&&z.w&&z.h?z.w/z.h:i.w/i.h};
+  S.seeds[k]=(S.seeds[k]||(k*7919+imgs.length*31))+1+Math.floor(Math.random()*997);
+  const res=composeSpread(imgs.map(i=>({ar:ar(i)})),txs.map(t=>({role:roleOf(t)})),S.seeds[k],d.pw,d.ph,[!!l,!!r]);
+  imgs.forEach((it,i)=>{const b=res.photos[i];if(!b)return;it.x=b.x;it.y=b.y;it.w=b.w;it.h=b.h;delete it.r;if(it.img){it.img.z=1;it.img.ox=50;it.img.oy=50}});
+  txs.forEach((it,i)=>{const b=res.texts[i];if(!b)return;it.x=b.x;it.y=b.y;it.w=b.w;it.h=b.h;delete it.r});
+  commit('Autre composition');S.sel=new Set();S.content=null;drawSpread(k);chrome();flipTo(k,before)}
+/* ---------- structure : ajouter ou retirer une double page (livres en planches doubles) ---------- */
+function shiftSpreads(from,by){const ks=Object.keys(S.doc.spreads).map(Number).filter(q=>q>from).sort((a,b)=>by>0?b-a:a-b);for(const q of ks){S.doc.spreads[q+by]=S.doc.spreads[q];delete S.doc.spreads[q]}}
+function sendAll(){if(!S.live)return;const me=S.o.live.me.sid;S.live.send({t:'struct',sid:me,pageCount:S.o.pageCount});let part={},size=0;const fl=()=>{if(Object.keys(part).length)S.live.send({t:'doc',sid:me,to:null,spreads:part,layers:S.doc.layers});part={};size=0};
+  for(const k of Object.keys(S.doc.spreads)){const js=JSON.stringify(S.doc.spreads[k]);if(size+js.length>90000)fl();part[k]=S.doc.spreads[k];size+=js.length}fl()}
+function restructured(msg,info){S.doc.sv=(S.doc.sv||0)+1;S.undo=[];S.redo=[];S.sel=new Set();S.selK=null;S.content=null;S.armed=null;if(S.o.onStructure)S.o.onStructure(info);changed();rebuild();sendAll();flash(msg)}
+function addSpread(){if(!S.o.canStructure)return;if(S.edit!=null)endEdit();const k=S.cur;const nk=k===0?(S.dbl?1:2):k+2;shiftSpreads(k,2);S.doc.spreads[nk]={items:[]};S.o.pageCount+=2;S.cur=nk;restructured('Double page ajoutée',{pageCount:S.o.pageCount,from:k,by:2})}
+function delSpread(){const k=S.cur;if(!S.o.canStructure||k===0||S.keys.length<=2)return;if(S.edit!=null)endEdit();const i=S.keys.indexOf(k);delete S.doc.spreads[k];shiftSpreads(k,-2);S.o.pageCount-=2;S.cur=S.keys[Math.max(0,i-1)];restructured('Planche supprimée',{pageCount:S.o.pageCount,from:k,by:-2})}
+
 /* ---------- à plusieurs : présence, curseurs, modifications bloc par bloc ---------- */
 function sendDiff(k,before,after){if(!S.live)return;const B=new Map(before.map(i=>[i.id,JSON.stringify(i)]));const A=new Set(after.map(i=>i.id));const up=after.filter(i=>B.get(i.id)!==JSON.stringify(i));const del=before.filter(i=>!A.has(i.id)).map(i=>i.id);
   if(up.length||del.length)S.live.send({t:'i',sid:S.o.live.me.sid,k,up,del,order:after.map(i=>i.id)})}
@@ -320,10 +409,11 @@ function liveMsg(m){if(!S||!m||m.sid===S.o.live.me.sid)return;
   if(m.t==='hello'){const me=S.o.live.me.sid;const first=[...S.peers.keys()].filter(x=>x!==m.sid).concat(me).sort()[0];if(first!==me)return;   // one person answers: the first by id
     const keys=Object.keys(S.doc.spreads);let part={},size=0;const flushPart=()=>{if(Object.keys(part).length)S.live.send({t:'doc',sid:me,to:m.sid,spreads:part,layers:S.doc.layers});part={};size=0};
     for(const k of keys){const js=JSON.stringify(S.doc.spreads[k]);if(size+js.length>90000)flushPart();part[k]=S.doc.spreads[k];size+=js.length}flushPart();return}
-  if(m.t==='doc'){if(m.to!==S.o.live.me.sid)return;let n=0;for(const [k,sp] of Object.entries(m.spreads||{})){if((S.drag&&S.drag.k===+k)||(S.edit&&S.edit.k===+k))continue;if(JSON.stringify(S.doc.spreads[k])!==JSON.stringify(sp)){S.doc.spreads[k]=sp;n++;const el=spEl(+k);if(el&&el.dataset.drawn)drawSpread(+k);touch(+k)}}if(m.layers)S.doc.layers=Object.assign({},m.layers,{ref:S.doc.layers.ref});if(n)flash(`${n} planche${n>1?'s':''} mise${n>1?'s':''} à jour depuis l'autre appareil`);return}
+  if(m.t==='struct'){S.o.pageCount=m.pageCount;S.doc.spreads={};S.undo=[];S.redo=[];S.sel=new Set();S.selK=null;S.content=null;S.edit=null;S.drag=null;if(S.o.onStructure)S.o.onStructure({pageCount:m.pageCount,remote:true});rebuild();flash('La structure du livre a changé');return}
+  if(m.t==='doc'){if(m.to&&m.to!==S.o.live.me.sid)return;let n=0;for(const [k,sp] of Object.entries(m.spreads||{})){if((S.drag&&S.drag.k===+k)||(S.edit&&S.edit.k===+k))continue;if(JSON.stringify(S.doc.spreads[k])!==JSON.stringify(sp)){S.doc.spreads[k]=sp;n++;const el=spEl(+k);if(el&&el.dataset.drawn)drawSpread(+k);touch(+k)}}if(m.layers)S.doc.layers=Object.assign({},m.layers,{ref:S.doc.layers.ref});if(n)flash(`${n} planche${n>1?'s':''} mise${n>1?'s':''} à jour depuis l'autre appareil`);return}
   if(m.t==='c'){const p=S.peers.get(m.sid)||{};Object.assign(p,{k:m.k,x:m.x,y:m.y,at:Date.now()});S.peers.set(m.sid,p);drawCursor(m.sid);return}
   if(m.t==='l'){S.doc.layers=m.layers||{};for(const k of S.vis)drawSpread(k);panel();return}
-  if(m.t==='i'){const items=own(m.k);for(const id of m.del||[]){const i=items.findIndex(x=>x.id===id);if(i>=0)items.splice(i,1);S.sel.delete(id)}
+  if(m.t==='i'){const items=own(m.k);for(const id of m.del||[]){const i=items.findIndex(x=>x.id===id);if(i>=0)items.splice(i,1);S.sel.delete(id);const sp=S.doc.spreads[m.k];sp.del=sp.del||{};sp.del[id]=Date.now()}
     for(const it of m.up||[]){if(S.drag&&S.drag.k===m.k&&(S.drag.id===it.id||(S.drag.ids&&S.drag.ids.has(it.id))))continue;if(S.edit&&S.edit.k===m.k&&S.edit.id===it.id)continue;const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it)}
     if(m.order){const pos=new Map(m.order.map((id,i)=>[id,i]));items.sort((a,z)=>(pos.has(a.id)?pos.get(a.id):1e6)-(pos.has(z.id)?pos.get(z.id):1e6))}
     const el=spEl(m.k);if(el&&el.dataset.drawn){if(S.edit&&S.edit.k===m.k){for(const id of m.del||[]){const n=el.querySelector(`.it[data-id="${id}"]`);if(n)n.remove()}for(const it of m.up||[]){if(it.id===S.edit.id)continue;const n=el.querySelector(`.it[data-id="${it.id}"]`);const t=document.createElement('div');t.innerHTML=itemHtml(it);if(n&&t.firstChild)n.replaceWith(t.firstChild);else if(t.firstChild)el.querySelector('.at-over').before(t.firstChild)}}else drawSpread(m.k)}
@@ -343,6 +433,26 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
     case 'zin':setZoom(S.z*1.25);break;case 'zout':setZoom(S.z/1.25);break;case 'zfit':setZoom(fitZoom(),true);centerX();goTo(S.cur);break;
     case 'tool':S.tool=b.dataset.t;if(S.tool!=='sel'&&S.sel.size)select(S.selK,[]);chrome();break;
     case 'panel':S.panel=b.dataset.p;panel();break;
+    case 'mode':S.simple=!S.simple;if(S.o.onMode)S.o.onMode(S.simple);rebuild();break;
+    case 'export':flush();if(S.o.exportBook){flash('Préparation du fichier…');Promise.resolve(S.o.exportBook({pw:S.doc.pw,ph:S.doc.ph,dbl:S.dbl,spreads:S.keys.map(k=>({k,pages:pagesOf(k),items:clone(itemsOf(k)).filter(it=>!lay(layerOf(it)).hidden).map(it=>{if(it.k==='txt')it.paras=txtParas(it);if(it.mod&&S.o.moduleHtml)it.html=S.o.moduleHtml(it);return it})}))},t=>{if(S)flash(t)})).then(m=>{if(S&&m)flash(m)}).catch(e=>{if(S)flash('Export impossible : '+(e.message||e))})}break;
+    case 'shuffle':recompose(S.cur);break;
+    case 'addsp':addSpread();break;
+    case 'delsp':if(S.armed==='delsp')delSpread();else{S.armed='delsp';panel();setTimeout(()=>{if(S&&S.armed==='delsp'){S.armed=null;if(S.panel==='pages')panel()}},3500)}break;
+    case 'nextlow':{const low=lowRes();if(!low.length)break;S.lowI=((S.lowI||0)+1)%low.length;const t=low[S.lowI];goTo(t.k);setTimeout(()=>{if(S){select(t.k,[t.id])}},350);break}
+    case 'addtxt':{const k=S.cur;const d=S.doc;const [l]=pagesOf(k);const ox=l?0:d.pw;const items=begin(k);const it={id:uid(),k:'txt',l:'textes',x:ox+d.pw*.12,y:d.ph*.42,w:d.pw*.76,h:d.ph*.14,tx:{paras:[{t:'',sz:14,ld:19,al:'l'}]}};items.push(it);commit('Nouveau bloc de texte');drawSpread(k);select(k,[it.id]);startEdit(k,it.id);break}
+    case 'crop':{const it=selItems()[0];if(it&&it.img&&it.img.p){S.content=it.id;drawSel();flash('Glissez la photo pour la cadrer, pincez ou utilisez la molette pour zoomer')}break}
+    case 'pickph':S.panel='photos';S.onlyFree=false;panel();flash('Choisissez une photo dans la liste');break;
+    case 'edit':{const it=selItems()[0];if(it&&it.k==='txt')startEdit(S.selK,it.id);break}
+    case 'panelx':S.panel='extras';panel();break;
+    case 't-size':{const dlt=+b.dataset.d;tstyle(p=>{const sz=Math.max(6,(p.sz||10)+dlt*((p.sz||10)>=20?2:1));return {sz,ld:Math.round(sz*((p.ld||(p.sz||10)*1.25)/(p.sz||10))*10)/10}});break}
+    case 'useph':{const p=b.dataset.p;const one=selItems().length===1&&selItems()[0].k==='img'?selItems()[0]:null;const k=one?S.selK:S.cur;const items=begin(k);
+      if(one){const t=items.find(i=>i.id===one.id);t.img={p,fit:(t.img&&t.img.fit)||'fill'};commit('Photo placée');drawSpread(k);chrome()}
+      else{const d=S.doc;const [,r]=pagesOf(k);const z=S.o.photoSize?S.o.photoSize(p):null;const ar=z&&z.w&&z.h?z.w/z.h:1.5;const w=d.pw*.5,h=w/ar;const cx=r?d.pw*1.5:d.pw*.5;const empty=items.find(i=>i.k==='img'&&!hasImg(i)&&editable(i));
+        if(empty){empty.img={p,fit:'fill'};commit('Photo placée');drawSpread(k);select(k,[empty.id])}
+        else{const it={id:uid(),k:'img',l:'photos',x:cx-w/2,y:(d.ph-h)/2,w,h,img:{p,fit:'fill'}};items.push(it);commit('Photo ajoutée');if(S.simple)recompose(k);else{drawSpread(k);select(k,[it.id])}}panel()}
+      break}
+    case 'addmod':{const x=(S.o.extras?S.o.extras():[])[+b.dataset.i];if(!x)break;const k=S.cur;const d=S.doc;const [,r]=pagesOf(k);const w=pt(x.w),h=pt(x.h);const cx=r?d.pw*1.5:d.pw*.5;const items=begin(k);const zt=Math.max(0,...items.map(i=>i.z||0))+1;
+      const it={id:uid(),k:'box',l:'photos',x:cx-w/2,y:(d.ph-h)/2,w,h,z:zt,lb:x.name,mod:{type:x.type,data:clone(x.data||{})}};items.push(it);commit('Ajout : '+x.name);drawSpread(k);select(k,[it.id]);panel();break}
     case 'goto':if(S.sel.size)select(S.selK,[]);goTo(+b.dataset.k);panel();break;
     case 'lpage':S.lpage=+b.dataset.n;panel();break;
     case 'relay':{const pv=pagesOf(S.cur).filter(isNum);if(!pv.length)break;relayout(pv.includes(S.lpage)?S.lpage:pv[0],b.dataset.l);break}
@@ -368,28 +478,35 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
 function tstyle(patch){mutate('Style du texte',its=>its.forEach(i=>{if(!i.tx)return;i.tx.paras=(i.tx.paras&&i.tx.paras.length?i.tx.paras:[{t:''}]).map(p=>Object.assign(p,typeof patch==='function'?patch(p):patch))}))}
 function change(e){const t=e.target;const f=t.dataset&&t.dataset.f;if(!f)return;
   if(f==='onlyfree'){S.onlyFree=t.checked;panel();return}
-  if(f==='addph'){const files=[...t.files];t.value='';if(!files.length||!S.o.addPhotos)return;S.onlyFree=true;S.o.addPhotos(files,(i,n)=>{S.busyPh=`Envoi de la photo ${i} sur ${n}…`;if(S&&S.panel==='photos')panel()}).then(ko=>{if(!S)return;S.busyPh='';panel();flash(ko?`${files.length-ko} photo(s) ajoutée(s) · ${ko} non lue(s) par ce navigateur`:`${files.length} photo${files.length>1?'s':''} ajoutée${files.length>1?'s':''}`)});return}
+  if(f==='mod'){const key=t.dataset.key.split('.');mutate('Réglage de l\'élément',its=>its.forEach(i=>{if(!i.mod)return;i.mod.data=i.mod.data||{};let o=i.mod.data;for(const q of key.slice(0,-1)){o[q]=o[q]||{};o=o[q]}o[key[key.length-1]]=t.value}));return}
+  if(f==='addph'||f==='addhere'){const files=[...t.files];t.value='';if(!files.length||!S.o.addPhotos)return;const here=f==='addhere';const k0=S.cur;
+    const step=(i,n)=>{S.busyPh=`Envoi de la photo ${i} sur ${n}…`;if(!S)return;if(here)ctl();else if(S.panel==='photos')panel()};
+    S.o.addPhotos(files,step).then(res=>{if(!S)return;S.busyPh='';const keys=(res&&res.keys)||[];const ko=(res&&res.ko)||0;
+      if(here&&keys.length){const d=S.doc;const items=begin(k0);const [,r]=pagesOf(k0);for(const p of keys){const empty=items.find(i=>i.k==='img'&&!hasImg(i)&&editable(i));if(empty){empty.img={p,fit:'fill'};continue}const z=S.o.photoSize?S.o.photoSize(p):null;const ar=z&&z.w?z.w/z.h:1.5;const w=d.pw*.4;items.push({id:uid(),k:'img',l:'photos',x:(r?d.pw:0)+d.pw*.3,y:d.ph*.3,w,h:w/ar,img:{p,fit:'fill'}})}commit('Photos ajoutées');recompose(k0)}
+      chrome();flash(ko?`${keys.length} photo${keys.length>1?'s':''} ajoutée${keys.length>1?'s':''} · ${ko} non lue${ko>1?'s':''}`:`${keys.length} photo${keys.length>1?'s':''} ajoutée${keys.length>1?'s':''}`)});return}
   const v=num(t.value);
   if(f==='t-sz'&&v>0)return tstyle(p=>({sz:v,ld:Math.round(v*((p.ld||p.sz*1.25)/(p.sz||10))*10)/10}));
   if(f==='t-ld'&&v>0)return tstyle({ld:v});if(f==='t-col')return tstyle({col:t.value});
   if(f==='t-ins'&&v!=null)return mutate('Marge intérieure',its=>its.forEach(i=>{if(i.tx)i.tx.ins=[pt(v),pt(v),pt(v),pt(v)]}));
   setField(f,t.value)}
 
-function open(o){if(S)close(true);const root=document.createElement('div');root.className='atl';root.id='atelier';document.body.appendChild(root);document.documentElement.classList.add('atl-on');
+function bindStage(){const st=S.stage;st.addEventListener('pointerdown',down);st.addEventListener('pointermove',move);st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);st.addEventListener('dblclick',dbl);
+  st.addEventListener('wheel',wheel,{passive:false});st.addEventListener('scroll',scrolled,{passive:true});
+  st.addEventListener('focusout',e=>{if(S&&S.edit!=null&&e.target.closest&&e.target.closest('.k-tx'))setTimeout(()=>{if(S&&S.edit!=null&&!S.root.querySelector('.k-tx:focus'))endEdit()},0)});
+  st.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('text/x-mb-photo')){e.preventDefault();dropTarget(e,null)}});
+  st.addEventListener('drop',e=>{const p=e.dataTransfer.getData('text/x-mb-photo');if(!p)return;e.preventDefault();placePhoto(e,p)})}
+function rebuild(){if(S.io)S.io.disconnect();for(const k of [...S.mounts.keys()])unmountMods(k);S.vis=new Set();S.keys=spreadKeys(S.o.pageCount,S.dbl);if(!S.keys.includes(S.cur))S.cur=S.keys[S.keys.length-1];
+  S.root.classList.toggle('simple',!!S.simple);if(S.simple&&S.panel==='layers')S.panel='pages';shell();requestAnimationFrame(()=>{if(!S)return;centerX();const el=spEl(S.cur);if(el&&S.cur)el.scrollIntoView({block:'center'})})}
+function open(o){if(S)close(true);const root=document.createElement('div');root.className='atl'+(o.simple?' simple':'');root.id='atelier';document.body.appendChild(root);document.documentElement.classList.add('atl-on');
   const doc=o.doc&&o.doc.v===1?clone(o.doc):newDoc(o);doc.pw=o.pageW;doc.ph=o.pageH;doc.layers=doc.layers||{};if(!doc.layers.ref)doc.layers.ref={hidden:true};doc.spreads=doc.spreads||{};
-  S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,seedCache:new Map(),peers:new Map(),tp:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
+  S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,simple:!!o.simple,seeds:{},mounts:new Map(),seedCache:new Map(),peers:new Map(),tp:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
   S.keys=spreadKeys(o.pageCount,S.dbl);if(!S.keys.includes(S.cur))S.cur=0;
   shell();setZoom(fitZoom(),true);if(o.live){try{S.live=o.live.open({msg:liveMsg,peers:livePeers})}catch(e){console.warn(e)}}
   root.addEventListener('click',click);root.addEventListener('change',change);root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.at-ctl input,.at-panel input')){e.preventDefault();e.target.blur()}});
-  S.stage.addEventListener('pointerdown',down);S.stage.addEventListener('pointermove',move);S.stage.addEventListener('pointerup',up);S.stage.addEventListener('pointercancel',up);S.stage.addEventListener('dblclick',dbl);
-  S.stage.addEventListener('wheel',wheel,{passive:false});S.stage.addEventListener('scroll',scrolled,{passive:true});
-  S.stage.addEventListener('focusout',e=>{if(S&&S.edit!=null&&e.target.closest&&e.target.closest('.k-tx'))setTimeout(()=>{if(S&&S.edit!=null&&!S.root.querySelector('.k-tx:focus'))endEdit()},0)});
   root.addEventListener('dragstart',e=>{const p=e.target.closest('.k-ph');if(!p)return;e.dataTransfer.setData('text/x-mb-photo',p.dataset.p);e.dataTransfer.effectAllowed='copy'});
-  S.stage.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('text/x-mb-photo')){e.preventDefault();dropTarget(e,null)}});
-  S.stage.addEventListener('drop',e=>{const p=e.dataTransfer.getData('text/x-mb-photo');if(!p)return;e.preventDefault();placePhoto(e,p)});
   document.addEventListener('keydown',key);document.addEventListener('keyup',keyup);
   requestAnimationFrame(()=>{if(!S)return;centerX();const el=spEl(S.cur);if(el&&S.cur)el.scrollIntoView({block:'center'})});return api}
-function close(silent){if(!S)return;if(S.edit!=null)endEdit();flush();const o=S.o;document.removeEventListener('keydown',key);document.removeEventListener('keyup',keyup);if(S.live){try{S.live.close()}catch(e){}}if(S.io)S.io.disconnect();clearTimeout(S.waitT);S.root.remove();document.documentElement.classList.remove('atl-on');S=null;if(!silent&&o.onClose)o.onClose()}
-const api={open,close,get isOpen(){return !!S},refresh(){if(!S||S.drag||S.edit!=null)return;S.seedCache.clear();for(const k of S.vis)drawSpread(k);panel()},_state:()=>S};
+function close(silent){if(!S)return;if(S.edit!=null)endEdit();flush();const o=S.o;document.removeEventListener('keydown',key);document.removeEventListener('keyup',keyup);if(S.live){try{S.live.close()}catch(e){}}for(const k of [...S.mounts.keys()])unmountMods(k);if(S.io)S.io.disconnect();clearTimeout(S.waitT);S.root.remove();document.documentElement.classList.remove('atl-on');S=null;if(!silent&&o.onClose)o.onClose()}
+const api={open,close,get isOpen(){return !!S},refresh(){if(!S||S.drag||S.edit!=null)return;S.seedCache.clear();for(const k of S.vis)drawSpread(k);panel()},_state:()=>S,merge:mergeDocs,absorb(theirs){if(!S||!theirs||S.drag||S.edit!=null)return false;const a=JSON.stringify(S.doc.spreads);const m=mergeDocs(S.doc,theirs);if(m!==S.doc&&(m.sv||0)!==(S.doc.sv||0))return false;S.doc.spreads=m.spreads;if(JSON.stringify(S.doc.spreads)===a)return false;for(const k of S.vis)drawSpread(k);panel();return true},exportNow(){if(S)click({target:S.root.querySelector('[data-a="export"]')})},compose:(photos,texts,seed,pw,ph,sides)=>composeSpread(photos,texts,seed,pw,ph,sides||[true,true])};
 window.Atelier=api;
 })();
