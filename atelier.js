@@ -168,7 +168,8 @@ function panel(){const p=S.root.querySelector('.at-panel');const k=S.cur;
     const on=p.querySelector('.k-pp.on');if(on)on.scrollIntoView({block:'nearest'})}
   else if(S.panel==='photos'){const all=S.o.photos?S.o.photos():[];const used=new Set();for(const q of S.keys)for(const it of itemsOf(q))if(it.k==='img'&&it.img&&it.img.p)used.add(it.img.p);
     const list=all.filter(x=>!S.onlyFree||!used.has(x.p));
-    p.innerHTML=`<h3>Photos</h3>${all.length?`<label class="chk"><input type="checkbox" data-f="onlyfree" ${S.onlyFree?'checked':''}> Seulement les photos pas encore placées</label><p class="at-note">Glissez une photo sur un bloc pour la placer, ou sur la page pour créer un bloc.</p><div class="k-ph-grid">${list.slice(0,400).map(x=>`<div class="k-ph ${used.has(x.p)?'used':''}" draggable="true" data-p="${esc(x.p)}" title="${esc(x.name)}">${x.url?`<img src="${esc(x.url)}" alt="" loading="lazy" draggable="false">`:`<span>${esc(x.name)}</span>`}</div>`).join('')}</div>${list.length>400?`<p class="at-note">${list.length-400} autres photos non affichées.</p>`:''}`:`<p class="at-note">Aucune photo chargée sur cet appareil. Ouvrez le dossier des photos depuis l'onglet Visuel du livre : elles apparaîtront ici.</p>`}`;
+    const tools=S.o.canAdd?`<div class="k-pf"><label class="at-b on" title="Envoie une version de travail en ligne : la photo est disponible sur tous vos appareils">${I.plus}<span>Ajouter des photos</span><input type="file" data-f="addph" accept="image/*" multiple hidden></label><button class="at-b on" data-a="invite" title="Crée un lien : la personne dépose ses photos depuis son téléphone, sans compte">Inviter à déposer</button></div>${S.busyPh?`<p class="at-note" role="status">${esc(S.busyPh)}</p>`:''}${S.inviteUrl?`<div class="at-inv"><p class="at-note">Lien de dépôt, valable 48 heures. Envoyez-le par message :</p><input readonly value="${esc(S.inviteUrl)}" onfocus="this.select()"><button class="at-b on" data-a="copyinv">Copier le lien</button></div>`:''}`:'';
+    p.innerHTML=`<h3>Photos</h3>${tools}${all.length?`<label class="chk"><input type="checkbox" data-f="onlyfree" ${S.onlyFree?'checked':''}> Seulement les photos pas encore placées</label><p class="at-note">Glissez une photo sur un bloc pour la placer, ou sur la page pour créer un bloc.</p><div class="k-ph-grid">${list.slice(0,400).map(x=>`<div class="k-ph ${used.has(x.p)?'used':''}" draggable="true" data-p="${esc(x.p)}" title="${esc(x.name)}">${x.by?`<b class="by">${esc(x.by)}</b>`:''}${x.url?`<img src="${esc(x.url)}" alt="" loading="lazy" draggable="false">`:`<span>${esc(x.name)}</span>`}</div>`).join('')}</div>${list.length>400?`<p class="at-note">${list.length-400} autres photos non affichées.</p>`:''}`:`<p class="at-note">Aucune photo pour l'instant. Ajoutez-en, ou invitez quelqu'un à déposer les siennes.</p>`}`;
     clearTimeout(S.phT);const miss=list.slice(0,400).filter(x=>!x.url);if(miss.length){if(S.o.want)miss.forEach(x=>S.o.want(x.p));S.phT=setTimeout(()=>{if(S&&S.panel==='photos'&&!S.drag){const g=S.root.querySelector('.at-panel');const sc=g.scrollTop;panel();g.scrollTop=sc}},1600)}}
   else if(S.panel==='layers'){const n={};for(const it of itemsOf(k))n[layerOf(it)]=(n[layerOf(it)]||0)+1;
     p.innerHTML=`<h3>Calques</h3><p class="at-note">Du dessus vers le dessous. Un calque verrouillé ne peut plus être sélectionné.</p><div class="ly-list">${LAYERS.map(([id,nm])=>{const L=lay(id);return `<div class="ly ${L.hidden?'off':''}"><button class="at-b ico sm" data-a="lyeye" data-l="${id}" title="${L.hidden?'Afficher':'Masquer'}">${L.hidden?I.eyeoff:I.eye}</button><button class="at-b ico sm ${L.locked?'on':''}" data-a="lylock" data-l="${id}" title="${L.locked?'Déverrouiller':'Verrouiller'}" ${id==='folio'?'disabled':''}>${L.locked?I.lock:I.unlock}</button><span class="ly-n">${nm}</span><span class="ly-c">${id==='folio'?'auto':(n[id]||0)}</span></div>`}).join('')}
@@ -196,7 +197,10 @@ function snapTargets(k,skip){const d=S.doc;const [l,r]=pagesOf(k);const xs=[],ys
   for(const it of itemsOf(k)){if(skip.has(it.id)||it.r)continue;xs.push(it.x,it.x+it.w/2,it.x+it.w);ys.push(it.y,it.y+it.h/2,it.y+it.h)}return {xs,ys}}
 function snap1(vals,tg,tol){let best=null;for(const v of vals)for(const t of tg){const d=t-v;if(Math.abs(d)<=tol&&(best==null||Math.abs(d)<Math.abs(best.d)))best={d,t}}return best}
 function guides(k,gx,gy){const ov=spEl(k).querySelector('.at-over');ov.querySelectorAll('.gd').forEach(n=>n.remove());const d=S.doc;if(gx!=null)ov.insertAdjacentHTML('beforeend',`<i class="gd v" style="left:${gx}px;top:${-d.ph*.2}px;height:${d.ph*1.4}px"></i>`);if(gy!=null)ov.insertAdjacentHTML('beforeend',`<i class="gd hz" style="top:${gy}px;left:${-d.pw*.3}px;width:${d.pw*2.6}px"></i>`)}
-function down(e){if(e.button===2)return;const tgt=e.target;if(S.edit!=null&&tgt.closest('.k-tx[contenteditable]'))return;
+function down(e){if(e.button===2)return;const tgt=e.target;
+  if(e.pointerType==='touch'){S.tp.set(e.pointerId,{x:e.clientX,y:e.clientY});if(S.tp.size===2){if(S.drag&&S.drag.m!=='pan'){if(S.pend)cancel();S.drag=null}const [a,b]=[...S.tp.values()];S.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:S.z};return}
+    const n0=tgt.closest('.it'),h0=tgt.closest('.h,.rot,.swp');const k0=n0&&+n0.closest('.at-sp').dataset.k;const onSel=n0&&S.selK===k0&&S.sel.has(n0.dataset.id);
+    if(S.tool==='sel'&&!h0&&!onSel&&!(S.content&&n0&&n0.dataset.id===S.content)){S.drag={m:'pan',sx:e.clientX,sy:e.clientY,l:S.stage.scrollLeft,t:S.stage.scrollTop,tap:n0?{k:k0,id:n0.dataset.id}:{k:spreadAt(e)},t0:Date.now()};cap(e);return}}if(S.edit!=null&&tgt.closest('.k-tx[contenteditable]'))return;
   const pan=S.tool==='hand'||S.space||e.button===1;
   if(pan){e.preventDefault();S.drag={m:'pan',sx:e.clientX,sy:e.clientY,l:S.stage.scrollLeft,t:S.stage.scrollTop};S.stage.classList.add('grab');cap(e);return}
   const k=spreadAt(e);if(k==null)return;const p=at(e,k);
@@ -216,7 +220,8 @@ function cap(e){try{S.stage.setPointerCapture(e.pointerId)}catch(_){}}
 function ghost(e,ph){const g=document.createElement('div');g.className='at-ghost';g.innerHTML=ph&&ph.url?`<img src="${esc(ph.url)}" alt="">`:'';S.root.appendChild(g);S.ghost=g;moveGhost(e)}
 function moveGhost(e){if(S.ghost){S.ghost.style.left=e.clientX+'px';S.ghost.style.top=e.clientY+'px'}}
 function dropTarget(e,except){S.flow.querySelectorAll('.it.drop').forEach(n=>n.classList.remove('drop'));const els=document.elementsFromPoint(e.clientX,e.clientY);const n=els.map(x=>x.closest&&x.closest('.it.img')).find(x=>x&&x.dataset.id!==except);if(n)n.classList.add('drop');return n}
-function move(e){sendCursor(e);const d=S.drag;if(!d)return;const k=d.k;
+function move(e){if(e.pointerType==='touch'&&S.tp.has(e.pointerId)){S.tp.set(e.pointerId,{x:e.clientX,y:e.clientY});if(S.pinch&&S.tp.size===2){const [a,b]=[...S.tp.values()];const r=S.stage.getBoundingClientRect();setZoom(S.pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/S.pinch.d,false,{x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top});return}}
+  sendCursor(e);const d=S.drag;if(!d)return;const k=d.k;
   if(d.m==='pan'){S.stage.scrollLeft=d.l-(e.clientX-d.sx);S.stage.scrollTop=d.t-(e.clientY-d.sy);return}
   if(d.m==='swap'){moveGhost(e);dropTarget(e,d.id);return}
   if(d.m==='pos'){const t=find(k,d.id);const n=spEl(k).querySelector(`.it[data-id="${t.id}"]`);const r=n.getBoundingClientRect();const zz=t.img.z||1;
@@ -239,7 +244,8 @@ function move(e){sendCursor(e);const d=S.drag;if(!d)return;const k=d.k;
   if(d.m==='rot'){const t=find(k,d.id);const cx=t.x+t.w/2,cy=t.y+t.h/2;let a=Math.atan2(p.y-cy,p.x-cx)*180/Math.PI+90;a=((a%360)+360)%360;if(e.shiftKey)a=Math.round(a/15)*15;else for(const q of [0,90,180,270,360])if(Math.abs(a-q)<2.5)a=q%360;t.r=r1(a);moveNode(k,t);drawSel();return}
   if(d.m==='marq'||d.m==='newtxt'){const ov=spEl(k).querySelector('.at-over');let m=ov.querySelector('.mq');if(!m){ov.insertAdjacentHTML('beforeend',`<i class="mq ${d.m}"></i>`);m=ov.querySelector('.mq')}
     d.r={x:Math.min(p.x,d.p0.x),y:Math.min(p.y,d.p0.y),w:Math.abs(dx),h:Math.abs(dy)};m.style.cssText=`left:${d.r.x}px;top:${d.r.y}px;width:${d.r.w}px;height:${d.r.h}px`}}
-function up(e){const d=S.drag;if(!d)return;S.drag=null;S.stage.classList.remove('grab');const k=d.k;
+function up(e){if(e.pointerType==='touch'){S.tp.delete(e.pointerId);if(S.pinch){if(S.tp.size<2)S.pinch=null;S.drag=null;return}}
+  const d=S.drag;if(!d)return;S.drag=null;if(d.m==='pan'&&d.tap&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<8&&Date.now()-d.t0<450){S.stage.classList.remove('grab');if(d.tap.id){const it=find(d.tap.k,d.tap.id);if(it&&editable(it)){if(S.lastTap&&S.lastTap.id===it.id&&Date.now()-S.lastTap.t<420){select(d.tap.k,[it.id]);dbl(e)}else select(d.tap.k,[it.id]);S.lastTap={id:it.id,t:Date.now()}}}else if(d.tap.k!=null)select(d.tap.k,[]);return}S.stage.classList.remove('grab');const k=d.k;
   if(d.m==='pan')return;
   if(d.m==='swap'){const n=dropTarget(e,d.id);if(S.ghost){S.ghost.remove();S.ghost=null}S.flow.querySelectorAll('.it.drop').forEach(x=>x.classList.remove('drop'));if(!n)return;
     const k2=+n.closest('.at-sp').dataset.k;if(k2!==k){flash('Échange possible entre deux blocs de la même planche');return}
@@ -339,6 +345,8 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
     case 'savelay':{const pv=pagesOf(S.cur).filter(isNum);if(!pv.length)break;const page=pv.includes(S.lpage)?S.lpage:pv[0];const d=S.doc;const right=rightPage(page);const ox=right?d.pw:0;
       const fs=itemsOf(S.cur).filter(i=>(i.x+i.w/2>=d.pw)===right&&(i.k==='img'||i.k==='txt')).map(i=>({k:i.k==='img'?'ph':'tx',x:(i.x-ox)/d.pw,y:i.y/d.ph,w:i.w/d.pw,h:i.h/d.ph,sh:i.sh,paras:i.k==='txt'?(i.tx.paras||[]).map(p=>({sz:p.sz||10,ld:p.ld||12,al:p.al||'l',ff:p.ff||'',fs:(p.wt>=600?'Bold':'Regular')+(p.it?' Italic':'')})):undefined}));
       if(!fs.length){flash('Cette page n\'a aucun bloc à enregistrer');break}const nphot=fs.filter(f=>f.k==='ph').length,ntx=fs.length-nphot;S.o.saveLayout(`${nphot} photo${nphot>1?'s':''}${ntx?' + texte':''} (p. ${page})`,fs);panel();flash('Mise en page enregistrée : elle est dans la liste ci-dessous et dans l\'onglet Mises en page');break}
+    case 'invite':S.o.invite(48).then(u=>{if(!S)return;S.inviteUrl=u;panel()}).catch(e=>flash('Lien non créé : '+(e.message||e)));break;
+    case 'copyinv':navigator.clipboard.writeText(S.inviteUrl).then(()=>flash('Lien copié'),()=>flash('Sélectionnez le lien et copiez-le'));break;
     case 'lockwh':S.lock=!S.lock;ctl();break;
     case 'rot':mutate('Rotation du bloc',its=>its.forEach(i=>i.r=(((i.r||0)+ +b.dataset.d)%360+360)%360));break;
     case 'flip':mutate('Miroir',its=>its.forEach(i=>{const q=b.dataset.d==='x'?'fx':'fy';if(i[q])delete i[q];else i[q]=1}));break;
@@ -356,6 +364,7 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
 function tstyle(patch){mutate('Style du texte',its=>its.forEach(i=>{if(!i.tx)return;i.tx.paras=(i.tx.paras&&i.tx.paras.length?i.tx.paras:[{t:''}]).map(p=>Object.assign(p,typeof patch==='function'?patch(p):patch))}))}
 function change(e){const t=e.target;const f=t.dataset&&t.dataset.f;if(!f)return;
   if(f==='onlyfree'){S.onlyFree=t.checked;panel();return}
+  if(f==='addph'){const files=[...t.files];t.value='';if(!files.length||!S.o.addPhotos)return;S.onlyFree=true;S.o.addPhotos(files,(i,n)=>{S.busyPh=`Envoi de la photo ${i} sur ${n}…`;if(S&&S.panel==='photos')panel()}).then(ko=>{if(!S)return;S.busyPh='';panel();flash(ko?`${files.length-ko} photo(s) ajoutée(s) · ${ko} non lue(s) par ce navigateur`:`${files.length} photo${files.length>1?'s':''} ajoutée${files.length>1?'s':''}`)});return}
   const v=num(t.value);
   if(f==='t-sz'&&v>0)return tstyle(p=>({sz:v,ld:Math.round(v*((p.ld||p.sz*1.25)/(p.sz||10))*10)/10}));
   if(f==='t-ld'&&v>0)return tstyle({ld:v});if(f==='t-col')return tstyle({col:t.value});
@@ -364,7 +373,7 @@ function change(e){const t=e.target;const f=t.dataset&&t.dataset.f;if(!f)return;
 
 function open(o){if(S)close(true);const root=document.createElement('div');root.className='atl';root.id='atelier';document.body.appendChild(root);document.documentElement.classList.add('atl-on');
   const doc=o.doc&&o.doc.v===1?clone(o.doc):newDoc(o);doc.pw=o.pageW;doc.ph=o.pageH;doc.layers=doc.layers||{};if(!doc.layers.ref)doc.layers.ref={hidden:true};doc.spreads=doc.spreads||{};
-  S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,seedCache:new Map(),peers:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
+  S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,seedCache:new Map(),peers:new Map(),tp:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
   S.keys=spreadKeys(o.pageCount,S.dbl);if(!S.keys.includes(S.cur))S.cur=0;
   shell();setZoom(fitZoom(),true);if(o.live){try{S.live=o.live.open({msg:liveMsg,peers:livePeers})}catch(e){console.warn(e)}}
   root.addEventListener('click',click);root.addEventListener('change',change);root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.at-ctl input,.at-panel input')){e.preventDefault();e.target.blur()}});

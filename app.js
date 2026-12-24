@@ -748,7 +748,7 @@ function visibleItems(){
 }
 
 /* ================= routing ================= */
-function readHash(){const h=location.hash.slice(1);if(h.startsWith('livre-')){view.route='livre';view.id=h.slice(6)}else{view.route='avancement';view.id=null}view.sel.clear();view.highlight='';view.active=null;view.menu=false;view.edit=null;view.lpick=null;view.plpick=null;view.rsel=null}
+function readHash(){const h=location.hash.slice(1);if(h.startsWith('livre-')){view.route='livre';view.id=h.slice(6)}else if(h==='journal'){view.route='journal';view.id=null}else{view.route='avancement';view.id=null}view.sel.clear();view.highlight='';view.active=null;view.menu=false;view.edit=null;view.lpick=null;view.plpick=null;view.rsel=null}
 window.addEventListener('hashchange',()=>{readHash();view.booksOpen=false;view.menu=false;render();window.scrollTo(0,0)});
 
 /* ================= render ================= */
@@ -763,6 +763,7 @@ function render(){
   {const R=document.getElementById('fx-text');if(R&&view.fxKeep==null)view.fxKeep=R.scrollTop}
   const keep={pb:document.getElementById('pb-scroll')?.scrollTop,ps:document.getElementById('ps-scroll')?.scrollTop,tr:document.getElementById('tray-list')?.scrollTop};
   if(view.route==='livre'){if(b)app.innerHTML=renderBook(normBook(b));else app.innerHTML=loaded?`<div class="panel emptystate"><h2>Livre introuvable</h2><p class="muted">Il a peut-être été supprimé.</p><a class="btn" href="#avancement">Retour à l'avancement</a></div>`:loadingState()}
+  else if(view.route==='journal'){if(!document.getElementById('journal')&&window.Journal)window.Journal.mount(app)}
   else app.innerHTML=renderProgress();
   for(const [id,k] of [['pb-scroll','pb'],['ps-scroll','ps'],['tray-list','tr']]){const el=document.getElementById(id);if(el&&keep[k]!=null)el.scrollTop=keep[k]}
   document.documentElement.style.setProperty('--toph',headerH()+'px');observeTiles();renderSelbar();renderPool();renderRbar();if(loaded)saveUI();maybeReopenDir();
@@ -787,7 +788,7 @@ function renderNav(b){
   const savedTxt=(document.getElementById('saved')||{}).textContent||'';
   const acc=cloudConfigured()&&CLOUD.user?`<div class="menu-y">Compte</div><div class="menu-acc who">${avatar(PROF.me,myName())}<span><b>${esc(myName())}</b><span class="small muted">${esc(CLOUD.user.email||'')}</span><span class="small muted" id="menu-saved">${esc(savedTxt||'En ligne')}</span></span></div><button class="mitem" data-act="my-profile">Mon profil et ma connexion</button>${IS_ADMIN()?`<button class="mitem" data-act="accounts">Comptes des utilisateurs</button>`:''}`:'';
   const ver=IS_ADMIN()?`<div class="menu-sep"></div><div class="menu-y">Version</div><div class="menu-acc"><span class="mono small">v ${esc(fmtBuild(MB_VERSION))}</span></div><button class="mitem" data-act="load-latest">Charger la dernière version</button>`:'';
-  return {links:`<a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${dd}`,burger:`
+  return {links:`<a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${dd}<a href="#journal" ${view.route==='journal'?'aria-current="page"':''}>Journal</a>`,burger:`
     <span class="burger"><button class="icon-btn" data-act="menu" aria-expanded="${!!view.menu}" aria-label="Menu" title="Menu"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
     ${view.menu?`<div class="menu panel"><div class="m-only"><a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${years.map(y=>`<div class="menu-y">Livres ${y||'sans année'}</div>${all.filter(x=>(+x.year||0)===y).sort((a,z)=>(a.order??999)-(z.order??999)||a.title.localeCompare(z.title)).map(x=>`<a href="#livre-${esc(x.id)}" ${b&&x.id===b.id?'aria-current="page"':''}>${esc(x.title)}</a>`).join('')}`).join('')}<div class="menu-sep"></div></div>${acc}${ver}<div class="menu-sep"></div><div class="menu-y">Sauvegarde</div><button class="mitem" data-act="backup">Sauvegarder dans un fichier (.json)</button><button class="mitem" data-act="restore">Restaurer une sauvegarde…</button>${cloudConfigured()&&CLOUD.user?`<div class="menu-sep"></div><button class="mitem" data-act="cloud-out">Se déconnecter</button>`:''}</div>`:''}</span>`};
 }
@@ -1684,7 +1685,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612242140';
+const MB_VERSION='202612242215';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -1866,7 +1867,10 @@ function importPoc(raw){const pb=raw.book,K=72/25.4,W=576,H=720;const AL={left:'
         return Object.assign(g,{k:'txt',l:'textes',tx:{paras:String(t.value||'').split('\n').map(x=>({t:x,sz,ld:Math.round(sz*(head?1.05:1.35)*10)/10,al:AL[t.align]||'l',col:t.color||(t.role==='kicker'?ACC:INK),ff:/title/.test(t.role||'')?'Bebas Neue':'',caps:/title|kicker/.test(t.role||'')&&t.role!=='subtitle',wt:t.role==='kicker'?600:400})),role:t.role||'body'}})}
       return Object.assign(g,{k:'box',l:'photos',fill:'#eef0f4',sk:{w:1,c:'#9aa1b3',st:'dash'},lb:(LB[e.type]||(()=>e.type))(e),mod:{type:e.type,data:e.data||e.map||e.sticker||null,sectionId:e.sectionId||(e.map&&e.map.sectionId)||null}})})}});
   b.atelier=doc;books.set(b.id,b);save(b,true);return {id:b.id,title:b.title,pages:b.pageCount,spreads:Object.keys(doc.spreads).length,items:Object.values(doc.spreads).reduce((n,s)=>n+s.items.length,0),photos:b.webPhotos.length}}
-function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let wp=null;const webPh=()=>wp||(wp=new Map((B().webPhotos||[]).map(w=>[w.id,w])));let stories=null;const stories_reset=()=>{stories=null};const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
+function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let wp=null;const webPh=()=>wp||(wp=new Map((B().webPhotos||[]).map(w=>[w.id,w])));
+  const SBP=new Map();const sbUrl=pth=>MBPhotos.url(CLOUD.cfg.supabaseUrl,pth);let pch=null;
+  if(cloudOn()){CLOUD.sb.from('photos').select('*').eq('book_id',id).order('created_at').then(({data})=>{(data||[]).forEach(r=>SBP.set(r.id,r));if(window.Atelier.isOpen)Atelier.refresh()});
+    pch=CLOUD.sb.channel('photos-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'photos',filter:'book_id=eq.'+id},pl=>{if(pl.new&&pl.new.id){SBP.set(pl.new.id,pl.new);Atelier.refresh();if(pl.new.via!=='compte')toast(`${pl.new.by_name||'Quelqu\'un'} vient d'ajouter une photo`)}}).subscribe()}let stories=null;const stories_reset=()=>{stories=null};const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
   const src=(b.conception&&b.conception.pl&&b.conception.pl.length?b.conception.pl:b.pl).filter(l=>!l.cr&&!l.gone&&l.frames&&l.frames.length);
   view.atelier=id;
   Atelier.open({title:b.title,pageW:pw,pageH:ph,pageCount:b.pageCount,doc:b.atelier||null,start:view.rk&&view.rk<=b.pageCount?+view.rk:0,
@@ -1875,8 +1879,11 @@ function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);co
     live:cloudOn()?{me:{sid:SID,name:myName(),hue:(PROF.me&&PROF.me.hue)||330},open(h){const ch=CLOUD.sb.channel('atelier-'+ownerOf(b)+'-'+id,{config:{broadcast:{self:false},presence:{key:SID}}});
       ch.on('broadcast',{event:'m'},x=>h.msg(x.payload)).on('presence',{event:'sync'},()=>h.peers(Object.values(ch.presenceState()).map(a=>a[0]))).subscribe(st=>{if(st==='SUBSCRIBED')ch.track({sid:SID,name:myName(),hue:(PROF.me&&PROF.me.hue)||330})});
       return {send:m=>{try{ch.send({type:'broadcast',event:'m',payload:m})}catch(e){}},close:()=>{try{CLOUD.sb.removeChannel(ch)}catch(e){}}}}}:null,
-    photo:p=>{if(String(p).startsWith('web:')){const w=webPh().get(p.slice(4));return w?{url:w.u,name:w.n||''}:null}const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
-    photos:()=>[...(B().webPhotos||[]).map(w=>({p:'web:'+w.id,name:w.n||'',url:w.u})),...lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''}))],want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
+    photo:p=>{if(String(p).startsWith('sb:')){const r=SBP.get(p.slice(3));return r?{url:sbUrl(r.path),name:r.name||''}:null}if(String(p).startsWith('web:')){const w=webPh().get(p.slice(4));return w?{url:w.u,name:w.n||''}:null}const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
+    canAdd:cloudOn(),
+    addPhotos:async(files,onStep)=>{let ko=0;for(let i=0;i<files.length;i++){onStep(i+1,files.length);try{const r=await MBPhotos.upload(CLOUD.sb,myId(),{book_id:id},files[i],myName());SBP.set(r.id,r)}catch(e){ko++}}return ko},
+    invite:async hours=>{const token=MBPhotos.rid()+MBPhotos.rid().slice(0,6);const {error}=await CLOUD.sb.from('invites').insert({token,book_id:id,label:b.title,expires_at:new Date(Date.now()+hours*3600e3).toISOString()});if(error)throw error;return location.origin+location.pathname.replace(/[^/]*$/,'')+'depot.html#t='+token},
+    photos:()=>[...[...SBP.values()].map(r=>({p:'sb:'+r.id,name:(r.by_name?r.by_name+' · ':'')+(r.name||''),url:sbUrl(r.thumb),by:r.via!=='compte'?(r.by_name||'invité'):''})),...(B().webPhotos||[]).map(w=>({p:'web:'+w.id,name:w.n||'',url:w.u})),...lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''}))],want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
     ref:p=>{const l=plById(B())[B().pageLay[p]];return l&&l.cr&&l.img?imgSrc(l.img):''},
     crop:p=>{const l=plById(B())[B().pageLay[p]]||B().pl.find(x=>x.cr&&x.order===p);return l&&l.cr?imgSrc(l.bg||l.img):''},
     layouts:()=>src.map(l=>({id:l.id,name:l.name||'Mise en page',frames:l.frames.map(f=>({k:f.k==='tx'?'tx':'ph',x:f.x,y:f.y,w:f.w,h:f.h,sh:f.sh}))})),
@@ -1889,7 +1896,7 @@ function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);co
       bb.pl.push({id,src:'Atelier',name,w:pw,h:ph,frames:fr,stories,img:'',order:bb.pl.length+1,locked:false});save(bb,true);src.push(bb.pl[bb.pl.length-1]);stories_reset()},
     openText:tk=>{const s=story(tk);Atelier.close();view.tab='redac';if(s){view.rk=spreadKeyOf(s.page);view.rsel=tk}render();scrollUnderTabs('redac')},
     onChange:doc=>{const bb=books.get(id);if(!bb)return;bb.atelier=doc;save(bb,true)},
-    onClose:()=>{view.atelier=null;render()}})}
+    onClose:()=>{view.atelier=null;if(pch){try{CLOUD.sb.removeChannel(pch)}catch(e){}}render()}})}
 /* ================= Notes des livres (table project_todos) ================= */
 const PJ={todos:new Map(),ok:null};
 const pjTodos=b=>b?(PJ.todos.get(ownerOf(b)+'|'+b.id)||[]):[];
@@ -2540,6 +2547,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{const t=e.target;const k=t&&t.dataset&&t.dataset.pact;if(!k||!view.accounts)return;
   if(k==='acct-mode')acctDo('profile',t.dataset.id,{mode:t.value}).then(r=>{if(r)toast('Interface enregistrée')});
   if(k==='acct-name')acctDo('profile',t.dataset.id,{name:t.value.trim()}).then(r=>{if(r)toast('Nom enregistré')})});
+window.MB={sb:()=>CLOUD.sb,user:()=>CLOUD.user,url:()=>CLOUD.cfg.supabaseUrl||'',name:()=>myName(),toast};
 window.__atelier={idb:IDB,importPoc,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
 document.getElementById('restorepick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books))throw 0;

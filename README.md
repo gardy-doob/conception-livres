@@ -31,3 +31,10 @@ Nouvel éditeur de pages, ouvert depuis le groupe « Création » d'un livre (co
 - Échange de deux photos en glissant la pastille centrale d'un bloc sur un autre ; changement de mise en page d'une page avec animation.
 - Miroir horizontal et vertical ; les textes s'écrivent sur la page comme dans la Rédaction.
 - Les planches partent de la conception (mises en page, photos placées, textes). Une planche devient autonome à sa première modification et s'enregistre alors dans le livre (`atelier`).
+
+## À plusieurs, photos en ligne, journal
+- Atelier à plusieurs : chaque personne présente apparaît en haut, son curseur est visible, et chaque modification part bloc par bloc (canal temps réel par livre).
+- Photos en ligne (`photos.js`) : version de travail 2 000 px et vignette 400 px préparées dans le navigateur, rangées dans le stockage Supabase (dossier par compte), inscrites dans la table `photos`.
+- Dépôt par un tiers : « Inviter à déposer » crée un lien valable 48 h (`depot.html#t=…`, table `invites`). La fonction `depot` vérifie le jeton et range les photos ; aucun compte n'est demandé.
+- Journal (`journal.js`, `#journal`) : entrées datées avec voyage, lieu, note et photos (table `journal`).
+- Téléphone et tablette : dans l'Atelier, un doigt fait défiler ou déplace le bloc sélectionné, deux doigts zooment ; le panneau passe en bas.

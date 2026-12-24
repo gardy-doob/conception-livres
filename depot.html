@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>moodbook · déposer des photos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#111319;--card:#1A1D25;--sunk:#232733;--ink:#E8EAF0;--mut:#9AA1B3;--line:#2E3340;--acc:#F0709E;--ok:#7CCB98;--bad:#FF8A80;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:8px;font:700 18px/1 "Bricolage Grotesque",sans-serif}
+.brand i{display:block;width:11px;height:17px;border-radius:2px;border:2px solid var(--ink)}.brand i+i{background:var(--acc);border-color:var(--acc);margin-left:-5px}
+h1{font:700 26px/1.15 "Bricolage Grotesque",sans-serif;margin:0;text-wrap:balance}
+p{margin:0}.mut{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mut)}
+input[type=text]{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);font:inherit;padding:0 12px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:54px;border-radius:12px;border:0;background:var(--acc);color:#1A0B12;font:600 17px/1 inherit;cursor:pointer;padding:0 18px;text-align:center}
+.btn[aria-disabled=true]{opacity:.5;pointer-events:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bar{height:8px;border-radius:8px;background:var(--sunk);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grid div{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--sunk)}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.grid .ko{outline:2px solid var(--bad);outline-offset:-2px}.grid .ko::after{content:"refusée";position:absolute;inset:auto 0 0 0;background:#000b;color:var(--bad);font-size:11px;text-align:center;padding:2px}
+.grid .wait img{opacity:.45}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><i></i><i></i>moodbook</div>
+  <div id="view"><p class="mut">Vérification du lien…</p></div>
+</main>
+<script src="config.js"></script>
+<script src="photos.js"></script>
+<script>
+(async()=>{
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const V=document.getElementById('view');const cfg=window.CDF_CONFIG||{};const token=(location.hash.match(/t=([a-z0-9]+)/)||[])[1]||'';
+const FN=(cfg.supabaseUrl||'').replace(/\/$/,'')+'/functions/v1/depot';const H={apikey:cfg.supabaseKey||''};
+const fail=m=>{V.innerHTML=`<div class="card"><h1>Lien indisponible</h1><p class="mut">${esc(m)}</p></div>`};
+if(!token)return fail("Ce lien est incomplet. Demandez à la personne qui vous l'a envoyé de vous le renvoyer.");
+let info;try{const r=await fetch(FN,{method:'POST',headers:{...H,'content-type':'application/json'},body:JSON.stringify({token})});info=await r.json();if(!r.ok)return fail(info.message||'Ce lien ne fonctionne pas.')}catch(e){return fail('Pas de connexion. Réessayez dans un instant.')}
+let sent=info.received||0,busy=false;let name='';try{name=localStorage.getItem('mb-depot-name')||''}catch(e){}
+const fmt=d=>new Date(d).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+V.innerHTML=`<div class="card"><h1>Ajoutez vos photos${info.label?' à « '+esc(info.label)+' »':''}</h1>
+  <p class="mut">Vos photos rejoignent le livre de la personne qui vous a envoyé ce lien. Pas de compte à créer. Lien valable jusqu'au ${esc(fmt(info.expires_at))}.</p>
+  <label>Votre prénom (pour savoir de qui viennent les photos)<input type="text" id="by" maxlength="40" autocomplete="given-name" value="${esc(name)}"></label>
+  <label class="btn" id="pickl" tabindex="0">Choisir des photos<input type="file" id="pick" accept="image/*" multiple hidden></label>
+  <div class="bar" aria-hidden="true"><i id="bar"></i></div><p id="st" class="mut" role="status">${sent?sent+' photo'+(sent>1?'s':'')+' déjà reçue'+(sent>1?'s':'')+' par ce lien.':'Vous pouvez en choisir plusieurs à la fois.'}</p>
+  <div class="grid" id="grid"></div></div>`;
+const st=document.getElementById('st'),bar=document.getElementById('bar'),grid=document.getElementById('grid'),pickl=document.getElementById('pickl');
+pickl.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();document.getElementById('pick').click()}});
+document.getElementById('pick').addEventListener('change',async e=>{const files=[...e.target.files];e.target.value='';if(!files.length||busy)return;busy=true;pickl.setAttribute('aria-disabled','true');
+  const by=document.getElementById('by').value.trim();try{localStorage.setItem('mb-depot-name',by)}catch(_){}
+  let ok=0,ko=0;for(let i=0;i<files.length;i++){st.className='mut';st.textContent=`Envoi de la photo ${i+1} sur ${files.length}…`;const cell=document.createElement('div');cell.className='wait';grid.prepend(cell);
+    try{const p=await MBPhotos.prepare(files[i]);const u=URL.createObjectURL(p.thumb);cell.innerHTML=`<img src="${u}" alt="">`;
+      const fd=new FormData();fd.append('token',token);fd.append('file',p.file,'p.jpg');fd.append('thumb',p.thumb,'s.jpg');fd.append('w',p.w);fd.append('h',p.h);fd.append('name',p.name);if(p.taken)fd.append('taken',p.taken);fd.append('by',by);
+      const r=await fetch(FN,{method:'POST',headers:H,body:fd});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||'refus');ok++;sent=j.received||sent+1;cell.className=''}
+    catch(err){ko++;cell.className='ko';if(/expir|maximum/.test(String(err.message))){st.className='bad';st.textContent=err.message;break}}
+    bar.style.width=Math.round((i+1)/files.length*100)+'%'}
+  busy=false;pickl.removeAttribute('aria-disabled');st.className=ko&&!ok?'bad':'ok';
+  st.textContent=`${ok} photo${ok>1?'s':''} envoyée${ok>1?'s':''}${ko?` · ${ko} refusée${ko>1?'s':''} (format non lu par ce navigateur)`:''}. Merci ! Vous pouvez en ajouter d'autres.`});
+})();
+</script>
+</body>
+</html>
