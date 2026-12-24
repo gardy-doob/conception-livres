@@ -120,3 +120,6 @@ html.atl-on,html.atl-on body{overflow:hidden}
 @media (prefers-reduced-motion:reduce){.at-flash{transition:none}}
 @media (max-width:900px){.at-side{width:236px}.at-title{max-width:22vw}.at-tag{display:none}.at-b span{display:none}}
 @media (max-width:640px){.at-side{position:absolute;right:0;top:86px;bottom:0;width:52px}.at-side .at-panel{display:none}.at-state{display:none}}
+
+.it.box .it-b{display:grid;place-items:center}
+.it-lb{font:500 9px/1.2 var(--at-font);color:#5d6475;text-align:center;padding:3px;overflow:hidden}

@@ -1,0 +1,3 @@
+-- Livres retirés du site : archive (récupérable) et marqueurs de suppression. Appliqué le 24 décembre 2026.
+-- books_archive (user_id, id, data, updated_at, archived_at) : lecture par son propriétaire.
+-- book_tombstones (user_id, id, deleted_at) : un appareil qui a encore une copie locale d'un livre supprimé l'oublie au lieu de le renvoyer.

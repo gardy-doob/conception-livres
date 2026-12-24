@@ -205,7 +205,7 @@ async function cloudFlush(id){
   if(!cloudOn()||!navigator.onLine){cloudStatus();return}
   const op=CLOUD.pending.get(id);if(!op)return;
   try{
-    if(op==='del'||!books.get(id)){const {error}=await CLOUD.sb.from('books').delete().eq('id',id).eq('user_id',CLOUD.user.id);if(error)throw error
+    if(op==='del'||!books.get(id)){const {error}=await CLOUD.sb.from('books').delete().eq('id',id).eq('user_id',CLOUD.user.id);if(error)throw error;try{await CLOUD.sb.from('book_tombstones').upsert({id})}catch(e){}
       for(const tb of ['project_docs','project_todos'])try{await CLOUD.sb.from(tb).delete().eq('owner',CLOUD.user.id).eq('book_id',id)}catch(e){}}
     else{const b=books.get(id);const {id:_,_owner,...data}=b;const now=new Date().toISOString();
       if(_owner&&_owner!==CLOUD.user.id){const {error}=await CLOUD.sb.from('books').update({data:clone(data),updated_at:now}).eq('user_id',_owner).eq('id',id);if(error)throw error}
@@ -231,6 +231,7 @@ async function cloudStart(){
     await profLoad();
     let rows;try{rows=await selectAll('books','id,data,updated_at,user_id')}catch(e){rows=await selectAll('books','id,data,updated_at')}
     const remote=new Map();for(const r of rows){const mine=!r.user_id||r.user_id===CLOUD.user.id;if(!remote.has(r.id)||mine)remote.set(r.id,r)}
+    try{const dead=new Set((await selectAll('book_tombstones','id')).map(r=>r.id));for(const id of [...books.keys()])if(dead.has(id)&&!remote.has(id)){books.delete(id);CLOUD.pending.delete(id);CR.byBook.delete(id);if(IDB.ok)idbDel('book:'+id).catch(()=>{})}}catch(e){}
     if(!rows.length&&books.size){for(const id of books.keys())CLOUD.pending.set(id,'put');toast(`Vos ${books.size} livres sont envoyés dans votre espace en ligne`)}
     for(const [id,r] of remote){if(CLOUD.pending.has(id))continue;takeRemoteBook(id,r.data,r.user_id)}
     if(rows.length)for(const id of [...books.keys()])if(!remote.has(id)&&!CLOUD.pending.has(id))CLOUD.pending.set(id,'put'); // books only on this computer: send them
@@ -1683,7 +1684,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612242040';
+const MB_VERSION='202612242110';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -1848,13 +1849,31 @@ function atSeed(b,key){const plm=plById(b);const [pw,ph]=atSize(b);const sides=+
         const paras=c.paras.map((pa,i)=>{const y=sty[Math.min(i,sty.length-1)]||{};const a=y.al||'l';return {t:plainOf(pa),sz:y.sz||10,ld:y.ld||Math.round((y.sz||10)*1.2),al:a==='c'||a==='jc'?'c':a==='r'||a==='jr'||a==='a'?'r':a[0]==='j'?'j':'l',ff:y.ff||'',wt:weightOf(y.fs),it:/italic|oblique/i.test(y.fs||''),col:hex(y.col),caps:y.caps==='all',sb:y.sb||0}});
         const it=Object.assign({k:'txt',tx:{tk:s.tkey,paras:paras.length?paras:[{t:'',sz:10,ld:12,al:'l'}],ins:f.ins?[f.ins[0],f.ins[1],f.ins[2],f.ins[3]]:undefined,vj:f.vj&&f.vj!=='t'&&f.vj!=='j'?f.vj:undefined}},g);if(f.bg)it.fill=hex(f.bg);if(f.sk)it.sk={w:f.sk.w,c:hex(f.sk.c),st:'solid'};out.push(it)}}}
   return out}
-function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let stories=null;const stories_reset=()=>{stories=null};const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
+// Reprise d'un livre de voyage (ancien POC) : planches doubles, photos servies par leur adresse en ligne, textes et modules
+function importPoc(raw){const pb=raw.book,K=72/25.4,W=576,H=720;const AL={left:'l',center:'c',right:'r'};const INK='#24304a',ACC='#d9473b';
+  const b=normBook({id:uid('b'),title:pb.title||'Livre',year:+pb.year||new Date().getFullYear(),pageCount:Math.max(4,(pb.spreads.length-1)*2),note:[pb.subtitle,pb.owner].filter(Boolean).join(' · ')});
+  b.webPhotos=(raw.photos||[]).map(p=>({id:p.id,u:raw.base+p.thumbUrl,f:raw.base+p.fullUrl,w:p.w,h:p.h,n:p.name||'',pool:p.pool||'',t:p.takenAt||null}));
+  b.poc={id:pb.id,at:new Date().toISOString(),theme:pb.theme||''};
+  const secs=new Map((pb.sections||[]).map((s,i)=>[s.id,{id:uid('e'),name:s.title||'Chapitre',hue:HUES[i%HUES.length]}]));b.events=[...secs.values()];
+  const doc={v:1,doubles:true,pw:W,ph:H,layers:{ref:{hidden:true}},spreads:{}};
+  const fs=(t,h)=>{const k=t.size||1;return ({'cover-title':h*.78,title:Math.min(h*.82,24),subtitle:h*.55,kicker:h*.62,'cover-sub':h*.5,body:3.7,caption:3.4,quote:5.2}[t.role]||3.7)*k*K};
+  const LB={toc:()=>'Sommaire',map:()=>'Carte',places:()=>'Lieux visités',stamp:e=>'Tampon · '+((e.data&&e.data.text)||''),ticket:e=>'Billet · '+((e.data&&[e.data.fromCode,e.data.toCode].filter(Boolean).join(' → '))||''),sticker:e=>'Sticker · '+((e.sticker&&e.sticker.custom&&e.sticker.custom.text)||(e.sticker&&e.sticker.id)||''),weather:e=>'Météo · '+((e.data&&e.data.temp)||''),stats:()=>'Le voyage en chiffres'};
+  pb.spreads.forEach((s,i)=>{const key=i===0?0:2*i-1;if(i>0&&s.sectionId&&secs.has(s.sectionId)){b.pages[key]=secs.get(s.sectionId).id;b.pages[key+1]=secs.get(s.sectionId).id}
+    if(i>0&&s.kind)b.spreadNames[key]=({toc:'Sommaire',depart:'Départ',opener:'Ouverture'}[s.kind])||'';
+    doc.spreads[key]={items:(s.elements||[]).map(e=>{const g={id:'i'+e.id,x:e.x*K,y:e.y*K,w:e.w*K,h:e.h*K,z:e.z||0};if(e.rot)g.r=((e.rot%360)+360)%360;
+      if(e.type==='photo')return Object.assign(g,{k:'img',img:e.photo&&e.photo.id?{p:'web:'+e.photo.id,fit:'fill',ox:e.photo.ox==null?50:e.photo.ox,oy:e.photo.oy==null?50:e.photo.oy,z:e.photo.zoom||1}:null},e.frame==='polaroid'?{sk:{w:6,c:'#ffffff',st:'solid'}}:{});
+      if(e.type==='text'){const t=e.text||{};const sz=Math.round(fs(t,e.h)*10)/10;const head=/title|kicker/.test(t.role||'');
+        return Object.assign(g,{k:'txt',l:'textes',tx:{paras:String(t.value||'').split('\n').map(x=>({t:x,sz,ld:Math.round(sz*(head?1.05:1.35)*10)/10,al:AL[t.align]||'l',col:t.color||(t.role==='kicker'?ACC:INK),ff:/title/.test(t.role||'')?'Bebas Neue':'',caps:/title|kicker/.test(t.role||'')&&t.role!=='subtitle',wt:t.role==='kicker'?600:400})),role:t.role||'body'}})}
+      return Object.assign(g,{k:'box',l:'photos',fill:'#eef0f4',sk:{w:1,c:'#9aa1b3',st:'dash'},lb:(LB[e.type]||(()=>e.type))(e),mod:{type:e.type,data:e.data||e.map||e.sticker||null,sectionId:e.sectionId||(e.map&&e.map.sectionId)||null}})})}});
+  b.atelier=doc;books.set(b.id,b);save(b,true);return {id:b.id,title:b.title,pages:b.pageCount,spreads:Object.keys(doc.spreads).length,items:Object.values(doc.spreads).reduce((n,s)=>n+s.items.length,0),photos:b.webPhotos.length}}
+function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let wp=null;const webPh=()=>wp||(wp=new Map((B().webPhotos||[]).map(w=>[w.id,w])));let stories=null;const stories_reset=()=>{stories=null};const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
   const src=(b.conception&&b.conception.pl&&b.conception.pl.length?b.conception.pl:b.pl).filter(l=>!l.cr&&!l.gone&&l.frames&&l.frames.length);
   view.atelier=id;
   Atelier.open({title:b.title,pageW:pw,pageH:ph,pageCount:b.pageCount,doc:b.atelier||null,start:view.rk&&view.rk<=b.pageCount?+view.rk:0,
     seed:k=>atSeed(B(),k),
-    photo:p=>{const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
-    photos:()=>lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''})),want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
+    doubles:!!(b.atelier&&b.atelier.doubles),
+    photo:p=>{if(String(p).startsWith('web:')){const w=webPh().get(p.slice(4));return w?{url:w.u,name:w.n||''}:null}const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
+    photos:()=>[...(B().webPhotos||[]).map(w=>({p:'web:'+w.id,name:w.n||'',url:w.u})),...lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''}))],want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
     ref:p=>{const l=plById(B())[B().pageLay[p]];return l&&l.cr&&l.img?imgSrc(l.img):''},
     crop:p=>{const l=plById(B())[B().pageLay[p]]||B().pl.find(x=>x.cr&&x.order===p);return l&&l.cr?imgSrc(l.bg||l.img):''},
     layouts:()=>src.map(l=>({id:l.id,name:l.name||'Mise en page',frames:l.frames.map(f=>({k:f.k==='tx'?'tx':'ph',x:f.x,y:f.y,w:f.w,h:f.h,sh:f.sh}))})),
@@ -2518,7 +2537,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{const t=e.target;const k=t&&t.dataset&&t.dataset.pact;if(!k||!view.accounts)return;
   if(k==='acct-mode')acctDo('profile',t.dataset.id,{mode:t.value}).then(r=>{if(r)toast('Interface enregistrée')});
   if(k==='acct-name')acctDo('profile',t.dataset.id,{name:t.value.trim()}).then(r=>{if(r)toast('Nom enregistré')})});
-window.__atelier={idb:IDB,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
+window.__atelier={idb:IDB,importPoc,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
 document.getElementById('restorepick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books))throw 0;
     for(const bk of d.books){const nb=normBook(bk);const old=books.get(nb.id);if(old)record(old,strip(nb));else record(nb,strip(nb));books.set(nb.id,nb);baseline(nb);

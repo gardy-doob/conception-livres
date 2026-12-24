@@ -29,8 +29,11 @@ let S=null;   // état de la séance ouverte
 
 /* ---------- document ---------- */
 function newDoc(o){return {v:1,pw:o.pageW,ph:o.pageH,layers:{},spreads:{}}}
-function spreadKeys(n){const k=[0];for(let L=2;L<=n;L+=2)k.push(L);return k}
-const pagesOf=k=>k===0?[null,1]:[k,k+1<=S.o.pageCount?k+1:null];
+// Deux modèles de livre : classique (page 1 seule à droite, puis 2-3, 4-5…) ou planches doubles (couverture 4e · 1re, puis 1-2, 3-4…)
+function spreadKeys(n,dbl){const k=[0];for(let L=dbl?1:2;L<=n;L+=2)k.push(L);return k}
+const pagesOf=k=>S.dbl?(k===0?['4e','1re']:[k,k+1]):(k===0?[null,1]:[k,k+1<=S.o.pageCount?k+1:null]);
+const isNum=p=>typeof p==='number';
+const keyOfPage=p=>S.dbl?(p%2?p:p-1):(p<2?0:p-(p%2));const rightPage=p=>S.dbl?p%2===0:(p===1||p%2===1);
 const touched=k=>!!S.doc.spreads[k];
 function itemsOfSeed(k){if(!S.seedCache.has(k))S.seedCache.set(k,(S.o.seed(k)||[]).map(it=>Object.assign({id:uid()},it)));return S.seedCache.get(k)}
 function itemsOf(k){const s=S.doc.spreads[k];return s?s.items:itemsOfSeed(k)}
@@ -75,7 +78,7 @@ function shell(){const o=S.o;
 }
 const hasSel=k=>S.selK===k&&S.sel.size>0;
 const spEl=k=>S.flow.querySelector(`.at-sp[data-k="${k}"]`);
-function spLabel(k){const [l,r]=pagesOf(k);const n=S.o.spreadName?S.o.spreadName(k):'';return (k===0?'Page 1':r?`Pages ${l}–${r}`:`Page ${l}`)+(n?' · '+n:'')}
+function spLabel(k){const [l,r]=pagesOf(k);const n=S.o.spreadName?S.o.spreadName(k):'';return (S.dbl&&k===0?'Couverture · 4e et 1re':k===0?'Page 1':r?`Pages ${l}–${r}`:`Page ${l}`)+(n?' · '+n:'')}
 function setZoom(z,quiet,anchor){z=clamp(z,.08,6);const st=S.stage;const a=anchor||{x:st.clientWidth/2,y:st.clientHeight/2};const fx=(st.scrollLeft+a.x)/S.z,fy=(st.scrollTop+a.y)/S.z;
   S.z=z;const d=S.doc;S.root.style.setProperty('--z',z);S.root.style.setProperty('--iz',1/z);S.root.style.setProperty('--sw',2*d.pw*z+'px');S.root.style.setProperty('--sh',d.ph*z+'px');S.root.style.setProperty('--pb',Math.round(d.pw*.45*z)+'px');S.root.style.setProperty('--gap',Math.round(d.ph*.3*z)+'px');
   if(!quiet){st.scrollLeft=fx*z-a.x;st.scrollTop=fy*z-a.y}
@@ -98,11 +101,11 @@ function txtParas(it){const t=it.tx||{};if(t.tk&&S.o.text){const ps=S.o.text(t.t
 function txtHtml(it){const t=it.tx||{};const ins=t.ins||[0,0,0,0];const ps=txtParas(it);
   return `<div class="k-tx" style="padding:${ins[0]}px ${ins[3]}px ${ins[2]}px ${ins[1]}px;justify-content:${{c:'center',b:'flex-end'}[t.vj]||'flex-start'}">${ps.length&&ps.some(p=>p.t)?ps.map(p=>`<p style="${paraCss(p)}">${esc(p.t)||'<br>'}</p>`).join(''):`<p class="tph" style="${paraCss(ps[0]||{})}">Texte</p>`}</div>`}
 function itemHtml(it){const L=lay(layerOf(it));if(L.hidden)return '';
-  return `<div class="it ${it.k} ${L.locked?'lk':''}" data-id="${it.id}" style="${itemCss(it)}"><div class="it-b" style="${boxCss(it)}">${it.k==='img'?imgHtml(it):it.k==='txt'?txtHtml(it):''}</div>${it.sk&&it.sk.w?`<div class="it-sk" style="${skCss(it)}"></div>`:''}</div>`}
-function folioHtml(k){if(lay('folio').hidden)return '';const d=S.doc;const [l,r]=pagesOf(k);const y=d.ph-34;return (l&&l>1?`<span class="k-folio" style="left:28px;top:${y}px">${l}</span>`:'')+(r&&r>1?`<span class="k-folio r" style="left:${2*d.pw-28}px;top:${y}px">${r}</span>`:'')}
+  return `<div class="it ${it.k} ${L.locked?'lk':''}" data-id="${it.id}" style="${itemCss(it)}"><div class="it-b" style="${boxCss(it)}">${it.k==='img'?imgHtml(it):it.k==='txt'?txtHtml(it):it.lb?`<span class="it-lb">${esc(it.lb)}</span>`:''}</div>${it.sk&&it.sk.w?`<div class="it-sk" style="${skCss(it)}"></div>`:''}</div>`}
+function folioHtml(k){if(lay('folio').hidden)return '';const d=S.doc;const [l,r]=pagesOf(k);const y=d.ph-34;const ok=p=>isNum(p)&&(S.dbl||p>1);return (ok(l)?`<span class="k-folio" style="left:28px;top:${y}px">${l}</span>`:'')+(ok(r)?`<span class="k-folio r" style="left:${2*d.pw-28}px;top:${y}px">${r}</span>`:'')}
 function drawSpread(k){const el=spEl(k);if(!el)return;const d=S.doc;const [l,r]=pagesOf(k);
   el.querySelector('.at-sph').innerHTML=head(k);
-  const ref=p=>{const u=p&&!lay('ref').hidden&&!touched(k)&&S.o.ref?S.o.ref(p):'';return u?`<img class="k-pg-ref" src="${esc(u)}" alt="" draggable="false">`:''};
+  const ref=p=>{const u=isNum(p)&&!lay('ref').hidden&&!touched(k)&&S.o.ref?S.o.ref(p):'';return u?`<img class="k-pg-ref" src="${esc(u)}" alt="" draggable="false">`:''};
   const inn=el.querySelector('.at-in');
   inn.innerHTML=(l?`<div class="k-pg l" style="left:0;width:${d.pw}px;height:${d.ph}px" data-p="${l}">${ref(l)}</div>`:'')+(r?`<div class="k-pg r" style="left:${d.pw}px;width:${d.pw}px;height:${d.ph}px" data-p="${r}">${ref(r)}</div>`:'')+
     itemsOf(k).map(itemHtml).join('')+folioHtml(k)+`<div class="at-over"></div>`;
@@ -158,10 +161,10 @@ function setField(f,raw){const its=selItems();const it=its[0];if(!it||its.length
 /* ---------- panneau de droite : une seule section à la fois, fixe ---------- */
 function panel(){const p=S.root.querySelector('.at-panel');const k=S.cur;
   S.root.querySelectorAll('.at-tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.p===S.panel));
-  if(S.panel==='pages'){const pv=pagesOf(k).filter(Boolean);const lays=S.o.layouts?S.o.layouts():[];
+  if(S.panel==='pages'){const pv=pagesOf(k).filter(isNum);const lays=S.o.layouts?S.o.layouts():[];
     p.innerHTML=`<h3>Pages</h3><div class="k-pp-list">${S.keys.map(q=>`<button class="k-pp ${q===k?'on':''}" data-a="goto" data-k="${q}"><span class="k-pp-m">${mini(q)}</span><span class="k-pp-l">${esc(spLabel(q))}</span></button>`).join('')}</div>
-      ${S.o.saveLayout?`<h3>Mise en page</h3><div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div><button class="at-b" data-a="savelay" title="Garde les blocs de cette page comme modèle, à poser sur d'autres pages">${I.plus}<span>Enregistrer comme mise en page</span></button>`:''}
-      ${lays.length?`<h3>Changer la mise en page</h3>${S.o.saveLayout?'':`<div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div>`}<div class="k-lay-list">${lays.map(l=>`<button class="k-lay" data-a="relay" data-l="${esc(l.id)}" title="${esc(l.name)}"><span class="k-lay-m" style="aspect-ratio:${S.doc.pw}/${S.doc.ph}">${l.frames.map(f=>`<i class="f-${f.k}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.w*100}%;height:${f.h*100}%"></i>`).join('')}</span><span>${esc(l.name)}</span></button>`).join('')}</div>`:''}`;
+      ${S.o.saveLayout&&pv.length?`<h3>Mise en page</h3><div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div><button class="at-b" data-a="savelay" title="Garde les blocs de cette page comme modèle, à poser sur d'autres pages">${I.plus}<span>Enregistrer comme mise en page</span></button>`:''}
+      ${lays.length&&pv.length?`<h3>Changer la mise en page</h3>${S.o.saveLayout?'':`<div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div>`}<div class="k-lay-list">${lays.map(l=>`<button class="k-lay" data-a="relay" data-l="${esc(l.id)}" title="${esc(l.name)}"><span class="k-lay-m" style="aspect-ratio:${S.doc.pw}/${S.doc.ph}">${l.frames.map(f=>`<i class="f-${f.k}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.w*100}%;height:${f.h*100}%"></i>`).join('')}</span><span>${esc(l.name)}</span></button>`).join('')}</div>`:''}`;
     const on=p.querySelector('.k-pp.on');if(on)on.scrollIntoView({block:'nearest'})}
   else if(S.panel==='photos'){const all=S.o.photos?S.o.photos():[];const used=new Set();for(const q of S.keys)for(const it of itemsOf(q))if(it.k==='img'&&it.img&&it.img.p)used.add(it.img.p);
     const list=all.filter(x=>!S.onlyFree||!used.has(x.p));
@@ -293,7 +296,7 @@ function scrolled(){clearTimeout(S.scT);S.scT=setTimeout(()=>{if(!S)return;const
 function placePhoto(e,path){const k=spreadAt(e);if(k==null)return;const n=dropTarget(e,null);S.flow.querySelectorAll('.it.drop').forEach(x=>x.classList.remove('drop'));const items=begin(k);
   if(n&&+n.closest('.at-sp').dataset.k===k){const it=items.find(i=>i.id===n.dataset.id);it.img={p:path,fit:(it.img&&it.img.fit)||'fill'};commit('Photo placée');drawSpread(k);select(k,[it.id]);panel();return}
   const p=at(e,k);const w=S.doc.pw*.5,h=w*.667;const it={id:uid(),k:'img',l:'photos',x:p.x-w/2,y:p.y-h/2,w,h,img:{p:path,fit:'fill'}};items.push(it);commit('Photo placée dans un nouveau bloc');drawSpread(k);select(k,[it.id]);panel()}
-function relayout(page,lid){const l=(S.o.layouts()||[]).find(x=>x.id===lid);if(!l)return;const k=page<2?0:page-(page%2);const d=S.doc;const right=page===1||page%2===1;const ox=right?d.pw:0;
+function relayout(page,lid){const l=(S.o.layouts()||[]).find(x=>x.id===lid);if(!l)return;const k=keyOfPage(page);const d=S.doc;const right=rightPage(page);const ox=right?d.pw:0;
   const el=spEl(k);const before=new Map();el.querySelectorAll('.it').forEach(n=>before.set(n.dataset.id,n.getBoundingClientRect()));
   const items=begin(k);const mine=i=>(i.x+i.w/2>=d.pw)===right;const olds=items.filter(mine);const imgs=olds.filter(i=>i.k==='img'&&hasImg(i)).sort((a,z)=>Math.abs(a.y-z.y)>d.ph*.02?a.y-z.y:a.x-z.x);const txs=olds.filter(i=>i.k==='txt').sort((a,z)=>a.y-z.y||a.x-z.x);
   const keep=items.filter(i=>!mine(i)||i.k==='box');const fresh=[];const fs=l.frames.slice().sort((a,z)=>Math.abs(a.y-z.y)>.02?a.y-z.y:a.x-z.x);let pi=0,ti=0;const map=[];
@@ -313,8 +316,8 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
     case 'panel':S.panel=b.dataset.p;panel();break;
     case 'goto':if(S.sel.size)select(S.selK,[]);goTo(+b.dataset.k);panel();break;
     case 'lpage':S.lpage=+b.dataset.n;panel();break;
-    case 'relay':{const pv=pagesOf(S.cur).filter(Boolean);relayout(pv.includes(S.lpage)?S.lpage:pv[0],b.dataset.l);break}
-    case 'savelay':{const pv=pagesOf(S.cur).filter(Boolean);const page=pv.includes(S.lpage)?S.lpage:pv[0];const d=S.doc;const right=page===1||page%2===1;const ox=right?d.pw:0;
+    case 'relay':{const pv=pagesOf(S.cur).filter(isNum);if(!pv.length)break;relayout(pv.includes(S.lpage)?S.lpage:pv[0],b.dataset.l);break}
+    case 'savelay':{const pv=pagesOf(S.cur).filter(isNum);if(!pv.length)break;const page=pv.includes(S.lpage)?S.lpage:pv[0];const d=S.doc;const right=rightPage(page);const ox=right?d.pw:0;
       const fs=itemsOf(S.cur).filter(i=>(i.x+i.w/2>=d.pw)===right&&(i.k==='img'||i.k==='txt')).map(i=>({k:i.k==='img'?'ph':'tx',x:(i.x-ox)/d.pw,y:i.y/d.ph,w:i.w/d.pw,h:i.h/d.ph,sh:i.sh,paras:i.k==='txt'?(i.tx.paras||[]).map(p=>({sz:p.sz||10,ld:p.ld||12,al:p.al||'l',ff:p.ff||'',fs:(p.wt>=600?'Bold':'Regular')+(p.it?' Italic':'')})):undefined}));
       if(!fs.length){flash('Cette page n\'a aucun bloc à enregistrer');break}const nphot=fs.filter(f=>f.k==='ph').length,ntx=fs.length-nphot;S.o.saveLayout(`${nphot} photo${nphot>1?'s':''}${ntx?' + texte':''} (p. ${page})`,fs);panel();flash('Mise en page enregistrée : elle est dans la liste ci-dessous et dans l\'onglet Mises en page');break}
     case 'lockwh':S.lock=!S.lock;ctl();break;
@@ -342,7 +345,8 @@ function change(e){const t=e.target;const f=t.dataset&&t.dataset.f;if(!f)return;
 
 function open(o){if(S)close(true);const root=document.createElement('div');root.className='atl';root.id='atelier';document.body.appendChild(root);document.documentElement.classList.add('atl-on');
   const doc=o.doc&&o.doc.v===1?clone(o.doc):newDoc(o);doc.pw=o.pageW;doc.ph=o.pageH;doc.layers=doc.layers||{};if(!doc.layers.ref)doc.layers.ref={hidden:true};doc.spreads=doc.spreads||{};
-  S={o,root,doc,keys:spreadKeys(o.pageCount),seedCache:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
+  S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,seedCache:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
+  S.keys=spreadKeys(o.pageCount,S.dbl);if(!S.keys.includes(S.cur))S.cur=0;
   shell();setZoom(fitZoom(),true);
   root.addEventListener('click',click);root.addEventListener('change',change);root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.at-ctl input,.at-panel input')){e.preventDefault();e.target.blur()}});
   S.stage.addEventListener('pointerdown',down);S.stage.addEventListener('pointermove',move);S.stage.addEventListener('pointerup',up);S.stage.addEventListener('pointercancel',up);S.stage.addEventListener('dblclick',dbl);
