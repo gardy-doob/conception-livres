@@ -1684,7 +1684,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612242110';
+const MB_VERSION='202612242140';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -1872,6 +1872,9 @@ function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);co
   Atelier.open({title:b.title,pageW:pw,pageH:ph,pageCount:b.pageCount,doc:b.atelier||null,start:view.rk&&view.rk<=b.pageCount?+view.rk:0,
     seed:k=>atSeed(B(),k),
     doubles:!!(b.atelier&&b.atelier.doubles),
+    live:cloudOn()?{me:{sid:SID,name:myName(),hue:(PROF.me&&PROF.me.hue)||330},open(h){const ch=CLOUD.sb.channel('atelier-'+ownerOf(b)+'-'+id,{config:{broadcast:{self:false},presence:{key:SID}}});
+      ch.on('broadcast',{event:'m'},x=>h.msg(x.payload)).on('presence',{event:'sync'},()=>h.peers(Object.values(ch.presenceState()).map(a=>a[0]))).subscribe(st=>{if(st==='SUBSCRIBED')ch.track({sid:SID,name:myName(),hue:(PROF.me&&PROF.me.hue)||330})});
+      return {send:m=>{try{ch.send({type:'broadcast',event:'m',payload:m})}catch(e){}},close:()=>{try{CLOUD.sb.removeChannel(ch)}catch(e){}}}}}:null,
     photo:p=>{if(String(p).startsWith('web:')){const w=webPh().get(p.slice(4));return w?{url:w.u,name:w.n||''}:null}const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
     photos:()=>[...(B().webPhotos||[]).map(w=>({p:'web:'+w.id,name:w.n||'',url:w.u})),...lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''}))],want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
     ref:p=>{const l=plById(B())[B().pageLay[p]];return l&&l.cr&&l.img?imgSrc(l.img):''},

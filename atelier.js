@@ -35,7 +35,7 @@ const pagesOf=k=>S.dbl?(k===0?['4e','1re']:[k,k+1]):(k===0?[null,1]:[k,k+1<=S.o.
 const isNum=p=>typeof p==='number';
 const keyOfPage=p=>S.dbl?(p%2?p:p-1):(p<2?0:p-(p%2));const rightPage=p=>S.dbl?p%2===0:(p===1||p%2===1);
 const touched=k=>!!S.doc.spreads[k];
-function itemsOfSeed(k){if(!S.seedCache.has(k))S.seedCache.set(k,(S.o.seed(k)||[]).map(it=>Object.assign({id:uid()},it)));return S.seedCache.get(k)}
+function itemsOfSeed(k){if(!S.seedCache.has(k))S.seedCache.set(k,(S.o.seed(k)||[]).map((it,i)=>Object.assign({id:'s'+k+'_'+i},it)));return S.seedCache.get(k)}
 function itemsOf(k){const s=S.doc.spreads[k];return s?s.items:itemsOfSeed(k)}
 function own(k){if(!S.doc.spreads[k])S.doc.spreads[k]={items:clone(itemsOf(k))};return S.doc.spreads[k].items}   // la planche devient autonome dès qu'on la modifie
 const find=(k,id)=>itemsOf(k).find(i=>i.id===id);
@@ -48,10 +48,10 @@ function begin(k){S.pend={k,before:touched(k)?clone(S.doc.spreads[k]):null};retu
 function cancel(){const p=S.pend;if(!p)return;S.pend=null;if(p.before)S.doc.spreads[p.k]=p.before;else delete S.doc.spreads[p.k]}
 function commit(label){const p=S.pend;if(!p)return;const after=clone(S.doc.spreads[p.k]);
   if(p.before?JSON.stringify(p.before)===JSON.stringify(after):JSON.stringify(after.items)===JSON.stringify(itemsOfSeed(p.k)))return cancel();S.pend=null;
-  S.undo.push({k:p.k,before:p.before,after,label});if(S.undo.length>200)S.undo.shift();S.redo.length=0;changed();touch(p.k)}
+  sendDiff(p.k,p.before?p.before.items:itemsOfSeed(p.k),after.items);S.undo.push({k:p.k,before:p.before,after,label});if(S.undo.length>200)S.undo.shift();S.redo.length=0;changed();touch(p.k)}
 function head(k){return `<span class="at-spn">${esc(spLabel(k))}</span>${touched(k)?'':'<span class="at-seed" title="Cette planche suit encore la conception. Elle devient autonome dès la première modification.">suit la conception</span>'}`}
 function touch(k){const el=spEl(k);if(el)el.querySelector('.at-sph').innerHTML=head(k);const m=S.root.querySelector(`.k-pp[data-k="${k}"] .k-pp-m`);if(m)m.innerHTML=mini(k)}
-function applyHist(h,dir){const st=dir<0?h.before:h.after;if(st)S.doc.spreads[h.k]=clone(st);else delete S.doc.spreads[h.k];S.sel=new Set();S.content=null;S.edit=null;drawSpread(h.k);goTo(h.k,true);changed();chrome()}
+function applyHist(h,dir){const st=dir<0?h.before:h.after;{const was=itemsOf(h.k);const now=st?st.items:itemsOfSeed(h.k);sendDiff(h.k,was,now)}if(st)S.doc.spreads[h.k]=clone(st);else delete S.doc.spreads[h.k];S.sel=new Set();S.content=null;S.edit=null;drawSpread(h.k);goTo(h.k,true);changed();chrome()}
 function undo(){const h=S.undo.pop();if(!h)return flash('Rien à annuler');S.redo.push(h);applyHist(h,-1);flash('Annulé : '+h.label)}
 function redo(){const h=S.redo.pop();if(!h)return flash('Rien à rétablir');S.undo.push(h);applyHist(h,1);flash('Rétabli : '+h.label)}
 function changed(){S.dirty=true;setState('Enregistrement…');clearTimeout(S.saveT);S.saveT=setTimeout(flush,700)}
@@ -62,7 +62,7 @@ function flash(t){const e=S.root.querySelector('.at-flash');e.textContent=t;e.cl
 /* ---------- rendu ---------- */
 function shell(){const o=S.o;
   S.root.innerHTML=`<div class="at-top"><button class="at-b" data-a="close" title="Revenir au livre">${I.back}<span>Livre</span></button><b class="at-title">${esc(o.title)}</b><span class="at-tag">Atelier · essai</span>
-      <span class="at-grow"></span><span class="at-state"></span>
+      <span class="at-grow"></span><span class="at-peers"></span><span class="at-state"></span>
       <button class="at-b ico" data-a="undo" title="Annuler (⌘Z)">${I.undo}</button><button class="at-b ico" data-a="redo" title="Rétablir (⇧⌘Z)">${I.redo}</button>
       <span class="at-zoom"><button class="at-b ico" data-a="zout" title="Réduire">−</button><button class="at-b" data-a="zfit" title="Ajuster la planche à la fenêtre"><span class="at-zv"></span></button><button class="at-b ico" data-a="zin" title="Agrandir">+</button></span></div>
     <div class="at-ctl"></div>
@@ -109,7 +109,7 @@ function drawSpread(k){const el=spEl(k);if(!el)return;const d=S.doc;const [l,r]=
   const inn=el.querySelector('.at-in');
   inn.innerHTML=(l?`<div class="k-pg l" style="left:0;width:${d.pw}px;height:${d.ph}px" data-p="${l}">${ref(l)}</div>`:'')+(r?`<div class="k-pg r" style="left:${d.pw}px;width:${d.pw}px;height:${d.ph}px" data-p="${r}">${ref(r)}</div>`:'')+
     itemsOf(k).map(itemHtml).join('')+folioHtml(k)+`<div class="at-over"></div>`;
-  el.dataset.drawn='1';if(S.selK===k)drawSel();if(inn.querySelector('[data-wait]'))waitPhotos();
+  el.dataset.drawn='1';if(S.selK===k)drawSel();for(const [sid,p] of S.peers)if(p.k===k)drawCursor(sid);if(inn.querySelector('[data-wait]'))waitPhotos();
 }
 function waitPhotos(){clearTimeout(S.waitT);S.waitT=setTimeout(()=>{if(!S)return;S.tries=S.tries||new Map();for(const k of S.vis){const el=spEl(k);if(!el||!el.querySelector('[data-wait]'))continue;const n=(S.tries.get(k)||0)+1;if(n>12)continue;S.tries.set(k,n);if(!S.drag&&S.edit==null&&!hasSel(k))drawSpread(k);else waitPhotos()}},1800)}
 function redrawItem(k,it){const el=spEl(k);const n=el&&el.querySelector(`.it[data-id="${it.id}"]`);if(!n)return drawSpread(k);const t=document.createElement('div');t.innerHTML=itemHtml(it);if(t.firstChild)n.replaceWith(t.firstChild);else n.remove()}
@@ -216,7 +216,7 @@ function cap(e){try{S.stage.setPointerCapture(e.pointerId)}catch(_){}}
 function ghost(e,ph){const g=document.createElement('div');g.className='at-ghost';g.innerHTML=ph&&ph.url?`<img src="${esc(ph.url)}" alt="">`:'';S.root.appendChild(g);S.ghost=g;moveGhost(e)}
 function moveGhost(e){if(S.ghost){S.ghost.style.left=e.clientX+'px';S.ghost.style.top=e.clientY+'px'}}
 function dropTarget(e,except){S.flow.querySelectorAll('.it.drop').forEach(n=>n.classList.remove('drop'));const els=document.elementsFromPoint(e.clientX,e.clientY);const n=els.map(x=>x.closest&&x.closest('.it.img')).find(x=>x&&x.dataset.id!==except);if(n)n.classList.add('drop');return n}
-function move(e){const d=S.drag;if(!d)return;const k=d.k;
+function move(e){sendCursor(e);const d=S.drag;if(!d)return;const k=d.k;
   if(d.m==='pan'){S.stage.scrollLeft=d.l-(e.clientX-d.sx);S.stage.scrollTop=d.t-(e.clientY-d.sy);return}
   if(d.m==='swap'){moveGhost(e);dropTarget(e,d.id);return}
   if(d.m==='pos'){const t=find(k,d.id);const n=spEl(k).querySelector(`.it[data-id="${t.id}"]`);const r=n.getBoundingClientRect();const zz=t.img.z||1;
@@ -307,6 +307,25 @@ function relayout(page,lid){const l=(S.o.layouts()||[]).find(x=>x.id===lid);if(!
   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const [a,b] of map){const from=before.get(a);const n=el.querySelector(`.it[data-id="${b}"]`);if(!from||!n)continue;const to=n.getBoundingClientRect();n.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width},${from.height/to.height})`,transformOrigin:'0 0'},{transform:'none',transformOrigin:'0 0'}],{duration:380,easing:'cubic-bezier(.2,.7,.2,1)'})}
   flash(lost>0?`Mise en page changée · ${lost} photo${lost>1?'s':''} sans bloc, à replacer depuis le panneau Photos`:'Mise en page changée')}
 
+/* ---------- à plusieurs : présence, curseurs, modifications bloc par bloc ---------- */
+function sendDiff(k,before,after){if(!S.live)return;const B=new Map(before.map(i=>[i.id,JSON.stringify(i)]));const A=new Set(after.map(i=>i.id));const up=after.filter(i=>B.get(i.id)!==JSON.stringify(i));const del=before.filter(i=>!A.has(i.id)).map(i=>i.id);
+  if(up.length||del.length)S.live.send({t:'i',sid:S.o.live.me.sid,k,up,del,order:after.map(i=>i.id)})}
+function liveMsg(m){if(!S||!m||m.sid===S.o.live.me.sid)return;
+  if(m.t==='c'){const p=S.peers.get(m.sid)||{};Object.assign(p,{k:m.k,x:m.x,y:m.y,at:Date.now()});S.peers.set(m.sid,p);drawCursor(m.sid);return}
+  if(m.t==='l'){S.doc.layers=m.layers||{};for(const k of S.vis)drawSpread(k);panel();return}
+  if(m.t==='i'){const items=own(m.k);for(const id of m.del||[]){const i=items.findIndex(x=>x.id===id);if(i>=0)items.splice(i,1);S.sel.delete(id)}
+    for(const it of m.up||[]){if(S.drag&&S.drag.k===m.k&&(S.drag.id===it.id||(S.drag.ids&&S.drag.ids.has(it.id))))continue;if(S.edit&&S.edit.k===m.k&&S.edit.id===it.id)continue;const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it)}
+    if(m.order){const pos=new Map(m.order.map((id,i)=>[id,i]));items.sort((a,z)=>(pos.has(a.id)?pos.get(a.id):1e6)-(pos.has(z.id)?pos.get(z.id):1e6))}
+    const el=spEl(m.k);if(el&&el.dataset.drawn){if(S.edit&&S.edit.k===m.k){for(const id of m.del||[]){const n=el.querySelector(`.it[data-id="${id}"]`);if(n)n.remove()}for(const it of m.up||[]){if(it.id===S.edit.id)continue;const n=el.querySelector(`.it[data-id="${it.id}"]`);const t=document.createElement('div');t.innerHTML=itemHtml(it);if(n&&t.firstChild)n.replaceWith(t.firstChild);else if(t.firstChild)el.querySelector('.at-over').before(t.firstChild)}}else drawSpread(m.k)}
+    touch(m.k);const p=S.peers.get(m.sid);if(p){p.act=Date.now();drawPeers()}if(S.selK===m.k)ctl()}}
+function livePeers(list){if(!S)return;const seen=new Set();for(const p of list||[]){if(!p||!p.sid||p.sid===S.o.live.me.sid)continue;seen.add(p.sid);S.peers.set(p.sid,Object.assign(S.peers.get(p.sid)||{},{name:p.name,hue:p.hue}))}
+  for(const sid of [...S.peers.keys()])if(!seen.has(sid)){S.peers.delete(sid);S.root.querySelectorAll(`.pc[data-sid="${sid}"]`).forEach(n=>n.remove())}drawPeers()}
+function drawPeers(){const el=S.root.querySelector('.at-peers');if(!el)return;const ps=[...S.peers.values()];el.innerHTML=ps.map(p=>`<span class="at-peer" style="--h:${+p.hue||200}" title="${esc(p.name||'Quelqu\'un')} est dans ce livre">${esc(String(p.name||'?').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span>`).join('')+(ps.length?`<span class="at-peern">${ps.length===1?esc(ps[0].name||'Quelqu\'un')+' est là':ps.length+' personnes sont là'}</span>`:'')}
+function drawCursor(sid){const p=S.peers.get(sid);S.root.querySelectorAll(`.pc[data-sid="${sid}"]`).forEach(n=>{if(+n.dataset.k!==p.k)n.remove()});if(!p||p.k==null)return;const el=spEl(p.k);const inn=el&&el.dataset.drawn&&el.querySelector('.at-in');if(!inn)return;
+  let n=inn.querySelector(`.pc[data-sid="${sid}"]`);if(!n){n=document.createElement('div');n.className='pc';n.dataset.sid=sid;n.dataset.k=p.k;n.style.setProperty('--h',+p.hue||200);n.innerHTML=`<svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 1.5v12l3.3-3 2.2 4.6 2-.9-2.2-4.6h4.4z" fill="hsl(var(--h) 80% 55%)" stroke="#fff" stroke-width="1"/></svg><span>${esc(p.name||'')}</span>`;inn.appendChild(n)}
+  n.style.transform=`translate(${p.x}px,${p.y}px) scale(var(--iz))`}
+function sendCursor(e){if(!S.live)return;const now=Date.now();if(now-(S.curT||0)<70)return;S.curT=now;const k=spreadAt(e);if(k==null)return;const p=at(e,k);S.live.send({t:'c',sid:S.o.live.me.sid,k,x:Math.round(p.x*10)/10,y:Math.round(p.y*10)/10})}
+
 /* ---------- actions ---------- */
 function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const a=b.dataset.a;
   switch(a){
@@ -329,7 +348,7 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
     case 'front':mutate('Premier plan',(its,all)=>{let m=Math.max(0,...all.map(i=>i.z||0));its.forEach(i=>i.z=++m)});break;
     case 'backw':mutate('Arrière-plan',(its,all)=>{let m=Math.min(0,...all.map(i=>i.z||0));its.forEach(i=>i.z=--m)});break;
     case 'del':key({key:'Delete',target:document.body,preventDefault(){}});break;
-    case 'lyeye':case 'lylock':{const L=S.doc.layers[b.dataset.l]=S.doc.layers[b.dataset.l]||{};if(a==='lyeye')L.hidden=!L.hidden;else L.locked=!L.locked;S.sel=new Set();S.content=null;for(const k of S.vis)drawSpread(k);changed();chrome();break}
+    case 'lyeye':case 'lylock':{const L=S.doc.layers[b.dataset.l]=S.doc.layers[b.dataset.l]||{};if(a==='lyeye')L.hidden=!L.hidden;else L.locked=!L.locked;if(S.live)S.live.send({t:'l',sid:S.o.live.me.sid,layers:S.doc.layers});S.sel=new Set();S.content=null;for(const k of S.vis)drawSpread(k);changed();chrome();break}
     case 'tolayer':mutate('Changement de calque',its=>its.forEach(i=>i.l=b.dataset.l));break;
     case 't-al':tstyle({al:b.dataset.v});break;case 't-b':tstyle(p=>({wt:p.wt>=600?400:700}));break;case 't-i':tstyle(p=>({it:!p.it}));break;
     case 't-vj':mutate('Alignement vertical',its=>its.forEach(i=>{if(i.tx)i.tx.vj=b.dataset.v}));break;
@@ -345,9 +364,9 @@ function change(e){const t=e.target;const f=t.dataset&&t.dataset.f;if(!f)return;
 
 function open(o){if(S)close(true);const root=document.createElement('div');root.className='atl';root.id='atelier';document.body.appendChild(root);document.documentElement.classList.add('atl-on');
   const doc=o.doc&&o.doc.v===1?clone(o.doc):newDoc(o);doc.pw=o.pageW;doc.ph=o.pageH;doc.layers=doc.layers||{};if(!doc.layers.ref)doc.layers.ref={hidden:true};doc.spreads=doc.spreads||{};
-  S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,seedCache:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
+  S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,seedCache:new Map(),peers:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
   S.keys=spreadKeys(o.pageCount,S.dbl);if(!S.keys.includes(S.cur))S.cur=0;
-  shell();setZoom(fitZoom(),true);
+  shell();setZoom(fitZoom(),true);if(o.live){try{S.live=o.live.open({msg:liveMsg,peers:livePeers})}catch(e){console.warn(e)}}
   root.addEventListener('click',click);root.addEventListener('change',change);root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.at-ctl input,.at-panel input')){e.preventDefault();e.target.blur()}});
   S.stage.addEventListener('pointerdown',down);S.stage.addEventListener('pointermove',move);S.stage.addEventListener('pointerup',up);S.stage.addEventListener('pointercancel',up);S.stage.addEventListener('dblclick',dbl);
   S.stage.addEventListener('wheel',wheel,{passive:false});S.stage.addEventListener('scroll',scrolled,{passive:true});
@@ -357,7 +376,7 @@ function open(o){if(S)close(true);const root=document.createElement('div');root.
   S.stage.addEventListener('drop',e=>{const p=e.dataTransfer.getData('text/x-mb-photo');if(!p)return;e.preventDefault();placePhoto(e,p)});
   document.addEventListener('keydown',key);document.addEventListener('keyup',keyup);
   requestAnimationFrame(()=>{if(!S)return;centerX();const el=spEl(S.cur);if(el&&S.cur)el.scrollIntoView({block:'center'})});return api}
-function close(silent){if(!S)return;if(S.edit!=null)endEdit();flush();const o=S.o;document.removeEventListener('keydown',key);document.removeEventListener('keyup',keyup);if(S.io)S.io.disconnect();clearTimeout(S.waitT);S.root.remove();document.documentElement.classList.remove('atl-on');S=null;if(!silent&&o.onClose)o.onClose()}
+function close(silent){if(!S)return;if(S.edit!=null)endEdit();flush();const o=S.o;document.removeEventListener('keydown',key);document.removeEventListener('keyup',keyup);if(S.live){try{S.live.close()}catch(e){}}if(S.io)S.io.disconnect();clearTimeout(S.waitT);S.root.remove();document.documentElement.classList.remove('atl-on');S=null;if(!silent&&o.onClose)o.onClose()}
 const api={open,close,get isOpen(){return !!S},refresh(){if(!S||S.drag||S.edit!=null)return;S.seedCache.clear();for(const k of S.vis)drawSpread(k);panel()},_state:()=>S};
 window.Atelier=api;
 })();
