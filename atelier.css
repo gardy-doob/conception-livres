@@ -144,3 +144,5 @@ html.atl-on,html.atl-on body{overflow:hidden}
   .sb .h{width:calc(16px*var(--iz));height:calc(16px*var(--iz));margin:calc(-8px*var(--iz))}.sb .rot{width:calc(18px*var(--iz));height:calc(18px*var(--iz));margin-left:calc(-9px*var(--iz));top:calc(-34px*var(--iz))}
   .at-b{height:34px}.at-b.ico{width:34px}.cf input,.atl select{height:32px}}
 @media (max-width:640px){.at-side{position:static;width:auto;top:auto}.at-side .at-panel{display:flex}.at-state{display:none}.at-peern{display:none}.at-side{max-height:36vh}}
+@media (max-width:900px){.at-panel>*{flex:none}.k-pp-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;max-height:none;padding-bottom:4px}.atl .k-pp{flex:none;flex-direction:column;align-items:stretch;width:112px;gap:4px}.k-pp-m{width:100%}.k-pp-l{font-size:11px}
+  .k-lay-list{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}.k-ph-grid{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}}
