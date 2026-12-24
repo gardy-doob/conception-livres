@@ -222,9 +222,11 @@ html.atl-on,html.atl-on body{overflow:hidden}
 .atl.glass .at-tools{position:absolute;left:0;top:var(--at-th,86px);bottom:0;z-index:20}
 .atl.glass .at-side{position:absolute;right:0;top:var(--at-th,86px);bottom:0;z-index:20}
 .atl.glass .at-flow{padding-top:calc(var(--at-th,86px) + var(--gap)*.6);padding-left:calc(var(--pb) + var(--at-il,44px));padding-right:calc(var(--pb) + var(--at-ir,292px))}
-.atl.glass .at-top,.atl.glass .at-tools{background:color-mix(in srgb,var(--at-bar) 70%,transparent)}
-.atl.glass .at-ctl,.atl.glass .at-side{background:color-mix(in srgb,var(--at-panel) 70%,transparent)}
-.atl.glass .at-top,.atl.glass .at-ctl,.atl.glass .at-tools,.atl.glass .at-side{-webkit-backdrop-filter:blur(24px) saturate(1.6) brightness(.58);backdrop-filter:blur(24px) saturate(1.6) brightness(.58)}
+.atl.glass .at-top,.atl.glass .at-tools{background:color-mix(in srgb,var(--at-bar) 58%,transparent)}
+.atl.glass .at-ctl,.atl.glass .at-side{background:color-mix(in srgb,var(--at-panel) 58%,transparent)}
+.atl.glass .at-top,.atl.glass .at-ctl,.atl.glass .at-tools,.atl.glass .at-side{-webkit-backdrop-filter:blur(20px) saturate(1.6) brightness(.68);backdrop-filter:blur(20px) saturate(1.6) brightness(.68)}
 .atl.glass .at-tabs{background:color-mix(in srgb,var(--at-bar) 45%,transparent)}
 .atl.glass .at-tab[aria-selected=true]{background:color-mix(in srgb,var(--at-panel) 60%,transparent)}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.atl.glass .at-top,.atl.glass .at-tools{background:color-mix(in srgb,var(--at-bar) 94%,transparent)}.atl.glass .at-ctl,.atl.glass .at-side{background:color-mix(in srgb,var(--at-panel) 94%,transparent)}}
+.atl.glass{--at-mut:#c3c6d0}
+.atl .at-warn .at-b{white-space:normal;height:auto;min-height:26px;text-align:left;padding:4px 8px;line-height:1.25}
