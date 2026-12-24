@@ -21,6 +21,7 @@ const I={sel:ic('M3.5 2.5v10l2.8-2.6 1.9 4 1.7-.8-1.9-3.9h3.8z'),txt:ic('M3 4V3h
   eye:ic('M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z'),eyeoff:ic('M2 2.5l12 11M6.3 4.1A6 6 0 0 1 8 3.8c4.1 0 6.5 4.2 6.5 4.2a11 11 0 0 1-2 2.4M10 11.7a6 6 0 0 1-2 .5C3.9 12.2 1.5 8 1.5 8a11 11 0 0 1 2.6-2.8'),
   lock:ic('M4.5 7.5h7v5.5h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2'),unlock:ic('M4.5 7.5h7v5.5h-7zM6 7.5V5.5a2 2 0 0 1 3.8-.9'),link:ic('M6.8 9.2a2.4 2.4 0 0 0 3.4 0l2-2a2.4 2.4 0 0 0-3.4-3.4l-.8.8M9.2 6.8a2.4 2.4 0 0 0-3.4 0l-2 2a2.4 2.4 0 0 0 3.4 3.4l.8-.8'),
   rotL:ic('M4 3v3.5h3.5M4.2 6.5A5 5 0 1 1 3 9.5'),rotR:ic('M12 3v3.5H8.5M11.8 6.5A5 5 0 1 0 13 9.5'),fill:ic('M2.5 2.5h11v11h-11zM5 5h6v6H5z'),fit:ic('M2.5 2.5h11v11h-11zM4.5 6h7v4h-7z'),
+  flipH:ic('M8 2v12M6 4.5 2.5 8 6 11.5zM10 4.5 13.5 8 10 11.5z'),flipV:ic('M2 8h12M4.5 6 8 2.5 11.5 6zM4.5 10 8 13.5 11.5 10z'),
   swap:ic('M3 5.5h9M9.5 3 12 5.5 9.5 8M13 10.5H4M6.5 8 4 10.5 6.5 13',14),plus:ic('M8 3v10M3 8h10'),front:ic('M8 13V3M4.5 6.5 8 3l3.5 3.5'),backw:ic('M8 3v10M4.5 9.5 8 13l3.5-3.5'),
   alL:ic('M2 3h12M2 6.3h8M2 9.6h12M2 13h7'),alC:ic('M2 3h12M4 6.3h8M2 9.6h12M4.5 13h7'),alR:ic('M2 3h12M6 6.3h8M2 9.6h12M7 13h7'),alJ:ic('M2 3h12M2 6.3h12M2 9.6h12M2 13h12'),trash:ic('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9')};
 
@@ -82,7 +83,7 @@ function setZoom(z,quiet,anchor){z=clamp(z,.08,6);const st=S.stage;const a=ancho
 function fitZoom(){const st=S.stage;const z=Math.min((st.clientWidth-80)/(2*S.doc.pw*1.12),(st.clientHeight-90)/S.doc.ph);return clamp(z,.1,3)}
 function photoOf(p){const u=p&&S.o.photo?S.o.photo(p):null;return u||null}
 function itemCss(it){const z=LZ[layerOf(it)]+(it.z||0);return `left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;z-index:${z};${it.r?`transform:rotate(${it.r}deg);`:''}${it.op!=null&&it.op<100?`opacity:${it.op/100};`:''}`}
-function boxCss(it){let s='';if(it.fill)s+=`background:${it.fill};`;const rd=it.sh==='ov'?'50%':it.rad?it.rad+'px':'';if(rd)s+=`border-radius:${rd};`;return s}
+function boxCss(it){let s='';if(it.fx||it.fy)s+=`transform:scale(${it.fx?-1:1},${it.fy?-1:1});`;if(it.fill)s+=`background:${it.fill};`;const rd=it.sh==='ov'?'50%':it.rad?it.rad+'px':'';if(rd)s+=`border-radius:${rd};`;return s}
 function skCss(it){const k=it.sk;if(!k||!k.w)return '';const rd=it.sh==='ov'?'50%':it.rad?it.rad+'px':'';return `border:${k.w}px ${k.st==='dash'?'dashed':k.st==='dot'?'dotted':'solid'} ${k.c||'#000'};${rd?`border-radius:${rd};`:''}`}
 function imgHtml(it){const c=it.img;if(!c||!c.p)return `<span class="it-empty">${I.photos}</span>`;const ph=photoOf(c.p);
   if(!ph||!ph.url)return `<span class="it-miss" data-wait="${esc(c.p)}">${esc(c.p.split('/').pop())}</span>`;
@@ -121,14 +122,14 @@ function drawSel(){const k=S.selK;if(k==null)return;const el=spEl(k);const ov=el
     return `<div class="sb ${ct?'ct':''}" data-id="${it.id}" style="left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;${it.r?`transform:rotate(${it.r}deg);`:''}">${hs}${sw}${ct?'<span class="ctl">Contenu · glissez pour cadrer, molette pour zoomer, Échap pour sortir</span>':''}</div>`}).join('');
   its.forEach(it=>{const n=el.querySelector(`.it[data-id="${it.id}"]`);if(n)n.classList.add('on')})}
 
-/* ---------- barre de contrôle (ce que l'on garde de la barre d'InDesign) ---------- */
+/* ---------- barre de contrôle (les réglages gardés) ---------- */
 function fld(l,a,v,u,w,t){return `<label class="cf" title="${t||l}"><span>${l}</span><input data-f="${a}" value="${v}" inputmode="decimal" style="width:${w||66}px" autocomplete="off">${u?`<em>${u}</em>`:''}</label>`}
 function ctl(){const its=selItems();const c=S.root.querySelector('.at-ctl');const it=its.length===1?its[0]:null;
   if(!it){c.innerHTML=`<span class="at-hint">${its.length>1?`${its.length} blocs sélectionnés · glissez pour les déplacer ensemble`:S.tool==='txt'?'Texte : tracez un bloc sur la page, puis écrivez':S.tool==='hand'?'Main : glissez pour vous déplacer':'Sélection : cliquez un bloc · double-clic sur une photo pour la cadrer dans son bloc · ⌘ + molette pour zoomer'}</span>`;return}
   const px=it.k==='img'?(it.x):it.x;const pg=it.x+it.w/2>=S.doc.pw&&pagesOf(S.selK)[0]?1:0;const sk=it.sk||{w:0,c:'#1a1e29',st:'solid'};const im=it.k==='img'&&it.img&&it.img.p?it.img:null;
   c.innerHTML=`<div class="cg">${fld('X','x',fr(mm(px)),'mm')}${fld('Y','y',fr(mm(it.y)),'mm')}</div>
     <div class="cg">${fld('L','w',fr(mm(it.w)),'mm')}<button class="at-b ico sm ${S.lock?'on':''}" data-a="lockwh" title="Conserver les proportions" aria-pressed="${!!S.lock}">${I.link}</button>${fld('H','h',fr(mm(it.h)),'mm')}</div>
-    <div class="cg">${fld('∠','r',fr(it.r||0),'°',54,'Angle de rotation')}<button class="at-b ico sm" data-a="rot" data-d="-90" title="Quart de tour à gauche">${I.rotL}</button><button class="at-b ico sm" data-a="rot" data-d="90" title="Quart de tour à droite">${I.rotR}</button></div>
+    <div class="cg">${fld('∠','r',fr(it.r||0),'°',54,'Angle de rotation')}<button class="at-b ico sm" data-a="rot" data-d="-90" title="Quart de tour à gauche">${I.rotL}</button><button class="at-b ico sm" data-a="rot" data-d="90" title="Quart de tour à droite">${I.rotR}</button><button class="at-b ico sm ${it.fx?'on':''}" data-a="flip" data-d="x" title="Miroir horizontal">${I.flipH}</button><button class="at-b ico sm ${it.fy?'on':''}" data-a="flip" data-d="y" title="Miroir vertical">${I.flipV}</button></div>
     <div class="cg"><label class="cc" title="Couleur de fond"><span>Fond</span><input type="color" data-f="fill" value="${it.fill||'#ffffff'}"><button class="at-b ico sm ${it.fill?'':'on'}" data-a="nofill" title="Sans fond">∅</button></label>
       <label class="cc" title="Couleur du contour"><span>Contour</span><input type="color" data-f="skc" value="${sk.c||'#1a1e29'}"></label>${fld('','skw',fr(sk.w||0),'pt',50,'Épaisseur du contour')}
       <select data-f="skst" title="Type de contour"><option value="solid" ${sk.st==='solid'||!sk.st?'selected':''}>Continu</option><option value="dash" ${sk.st==='dash'?'selected':''}>Tirets</option><option value="dot" ${sk.st==='dot'?'selected':''}>Pointillés</option></select></div>
@@ -155,7 +156,8 @@ function panel(){const p=S.root.querySelector('.at-panel');const k=S.cur;
   S.root.querySelectorAll('.at-tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.p===S.panel));
   if(S.panel==='pages'){const pv=pagesOf(k).filter(Boolean);const lays=S.o.layouts?S.o.layouts():[];
     p.innerHTML=`<h3>Pages</h3><div class="k-pp-list">${S.keys.map(q=>`<button class="k-pp ${q===k?'on':''}" data-a="goto" data-k="${q}"><span class="k-pp-m">${mini(q)}</span><span class="k-pp-l">${esc(spLabel(q))}</span></button>`).join('')}</div>
-      ${lays.length?`<h3>Changer la mise en page</h3><div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div><div class="k-lay-list">${lays.map(l=>`<button class="k-lay" data-a="relay" data-l="${esc(l.id)}" title="${esc(l.name)}"><span class="k-lay-m" style="aspect-ratio:${S.doc.pw}/${S.doc.ph}">${l.frames.map(f=>`<i class="f-${f.k}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.w*100}%;height:${f.h*100}%"></i>`).join('')}</span><span>${esc(l.name)}</span></button>`).join('')}</div>`:''}`;
+      ${S.o.saveLayout?`<h3>Mise en page</h3><div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div><button class="at-b" data-a="savelay" title="Garde les blocs de cette page comme modèle, à poser sur d'autres pages">${I.plus}<span>Enregistrer comme mise en page</span></button>`:''}
+      ${lays.length?`<h3>Changer la mise en page</h3>${S.o.saveLayout?'':`<div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div>`}<div class="k-lay-list">${lays.map(l=>`<button class="k-lay" data-a="relay" data-l="${esc(l.id)}" title="${esc(l.name)}"><span class="k-lay-m" style="aspect-ratio:${S.doc.pw}/${S.doc.ph}">${l.frames.map(f=>`<i class="f-${f.k}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.w*100}%;height:${f.h*100}%"></i>`).join('')}</span><span>${esc(l.name)}</span></button>`).join('')}</div>`:''}`;
     const on=p.querySelector('.k-pp.on');if(on)on.scrollIntoView({block:'nearest'})}
   else if(S.panel==='photos'){const all=S.o.photos?S.o.photos():[];const used=new Set();for(const q of S.keys)for(const it of itemsOf(q))if(it.k==='img'&&it.img&&it.img.p)used.add(it.img.p);
     const list=all.filter(x=>!S.onlyFree||!used.has(x.p));
@@ -168,7 +170,7 @@ function panel(){const p=S.root.querySelector('.at-panel');const k=S.cur;
   else{const it=selItems().length===1&&selItems()[0].k==='txt'?selItems()[0]:null;
     if(!it){p.innerHTML=`<h3>Texte</h3><p class="at-note">Sélectionnez un bloc de texte, ou prenez l'outil Texte (T) et tracez un bloc sur la page.</p>`;return}
     const t=it.tx||{};const p0=(t.paras&&t.paras[S.para||0])||(t.paras&&t.paras[0])||{};const linked=!!t.tk;
-    p.innerHTML=`<h3>Texte</h3>${linked?`<p class="at-note">Ce texte vient de la Rédaction : il s'y écrit et s'y relit.</p><button class="at-b" data-a="redac" data-tk="${esc(t.tk)}">Ouvrir dans la Rédaction</button>`:`<p class="at-note">Double-clic sur le bloc pour écrire.</p>`}
+    p.innerHTML=`<h3>Texte</h3><p class="at-note">Double-clic sur le bloc pour écrire.${linked?' Ce texte est aussi dans la Rédaction, où il se relit.':''}</p>${linked?`<button class="at-b" data-a="redac" data-tk="${esc(t.tk)}">Ouvrir dans la Rédaction</button>`:''}
       <div class="k-pf">${fld('Corps','t-sz',fr(p0.sz||10),'pt',46)}${fld('Interligne','t-ld',fr(p0.ld||Math.round((p0.sz||10)*1.25)),'pt',46)}</div>
       <div class="k-seg">${[['l',I.alL,'À gauche'],['c',I.alC,'Centré'],['r',I.alR,'À droite'],['j',I.alJ,'Justifié']].map(([a,i,l])=>`<button data-a="t-al" data-v="${a}" title="${l}" aria-pressed="${(p0.al||'l')===a}">${i}</button>`).join('')}</div>
       <div class="k-pf"><label class="cc"><span>Couleur</span><input type="color" data-f="t-col" value="${/^#/.test(p0.col||'')?p0.col:'#1a1e29'}"></label><button class="at-b sm ${p0.wt>=600?'on':''}" data-a="t-b" title="Gras"><b>G</b></button><button class="at-b sm ${p0.it?'on':''}" data-a="t-i" title="Italique"><i>I</i></button></div>
@@ -248,12 +250,13 @@ function fly(k,id,from){const im=spEl(k).querySelector(`.it[data-id="${id}"] img
   const a=im.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width},${from.height/to.height})`,transformOrigin:'0 0'},{transform:'none',transformOrigin:'0 0'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'});a.onfinish=()=>{if(S)drawSpread(k)}}
 function dbl(e){const n=document.elementsFromPoint(e.clientX,e.clientY).map(x=>x.closest&&x.closest('.it')).find(Boolean);if(!n)return;const k=+n.closest('.at-sp').dataset.k;const it=find(k,n.dataset.id);if(!it||!editable(it))return;
   if(it.k==='img'&&it.img&&it.img.p){select(k,[it.id]);S.content=it.id;drawSel();flash('Contenu : la photo se cadre dans son bloc')}
-  else if(it.k==='txt'){if(it.tx&&it.tx.tk){select(k,[it.id]);S.panel='type';chrome();flash('Ce texte s\'écrit dans la Rédaction')}else{select(k,[it.id]);startEdit(k,it.id)}}}
-function startEdit(k,id){const el=spEl(k).querySelector(`.it[data-id="${id}"] .k-tx`);if(!el)return;S.edit={k,id};const it=find(k,id);const ps=(it.tx&&it.tx.paras)||[];
+  else if(it.k==='txt'){select(k,[it.id]);startEdit(k,it.id)}}
+function startEdit(k,id){const el=spEl(k).querySelector(`.it[data-id="${id}"] .k-tx`);if(!el)return;S.edit={k,id};const it=find(k,id);const ps=txtParas(it);
   el.innerHTML=(ps.length?ps:[{t:''}]).map(p=>`<p style="${paraCss(p)}">${esc(p.t)||'<br>'}</p>`).join('');el.contentEditable='plaintext-only';if(el.contentEditable!=='plaintext-only')el.contentEditable='true';
   el.closest('.it').classList.add('editing');clearOver(k);el.focus();const r=document.createRange();r.selectNodeContents(el);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);S.panel='type';panel()}
 function endEdit(){const ed=S.edit;if(!ed)return;S.edit=null;const el=spEl(ed.k).querySelector(`.it[data-id="${ed.id}"] .k-tx`);if(!el)return;
   const lines=[...el.querySelectorAll('p')].map(p=>p.innerText.replace(/\n+$/,''));const txt=(lines.length?lines:el.innerText.split('\n'));
+  {const cur=find(ed.k,ed.id);if(cur&&cur.tx&&cur.tx.tk&&S.o.setText){const was=txtParas(cur).map(p=>p.t||'');if(was.join('\n')!==txt.join('\n')){S.o.setText(cur.tx.tk,txt);flash('Texte enregistré, visible aussi dans la Rédaction')}drawSpread(ed.k);chrome();return}}
   const items=begin(ed.k);const it=items.find(i=>i.id===ed.id);const old=(it.tx.paras||[]);it.tx.paras=txt.map((t,i)=>Object.assign({},old[Math.min(i,old.length-1)]||{sz:11,ld:15,al:'l'},{t}));
   if(!it.tx.paras.some(p=>p.t.trim())&&!old.some(p=>(p.t||'').trim())){items.splice(items.indexOf(it),1);S.sel.delete(ed.id)}
   commit('Texte');drawSpread(ed.k);chrome()}
@@ -307,8 +310,12 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
     case 'goto':if(S.sel.size)select(S.selK,[]);goTo(+b.dataset.k);panel();break;
     case 'lpage':S.lpage=+b.dataset.n;panel();break;
     case 'relay':{const pv=pagesOf(S.cur).filter(Boolean);relayout(pv.includes(S.lpage)?S.lpage:pv[0],b.dataset.l);break}
+    case 'savelay':{const pv=pagesOf(S.cur).filter(Boolean);const page=pv.includes(S.lpage)?S.lpage:pv[0];const d=S.doc;const right=page===1||page%2===1;const ox=right?d.pw:0;
+      const fs=itemsOf(S.cur).filter(i=>(i.x+i.w/2>=d.pw)===right&&(i.k==='img'||i.k==='txt')).map(i=>({k:i.k==='img'?'ph':'tx',x:(i.x-ox)/d.pw,y:i.y/d.ph,w:i.w/d.pw,h:i.h/d.ph,sh:i.sh,paras:i.k==='txt'?(i.tx.paras||[]).map(p=>({sz:p.sz||10,ld:p.ld||12,al:p.al||'l',ff:p.ff||'',fs:(p.wt>=600?'Bold':'Regular')+(p.it?' Italic':'')})):undefined}));
+      if(!fs.length){flash('Cette page n\'a aucun bloc à enregistrer');break}const nphot=fs.filter(f=>f.k==='ph').length,ntx=fs.length-nphot;S.o.saveLayout(`${nphot} photo${nphot>1?'s':''}${ntx?' + texte':''} (p. ${page})`,fs);panel();flash('Mise en page enregistrée : elle est dans la liste ci-dessous et dans l\'onglet Mises en page');break}
     case 'lockwh':S.lock=!S.lock;ctl();break;
     case 'rot':mutate('Rotation du bloc',its=>its.forEach(i=>i.r=(((i.r||0)+ +b.dataset.d)%360+360)%360));break;
+    case 'flip':mutate('Miroir',its=>its.forEach(i=>{const q=b.dataset.d==='x'?'fx':'fy';if(i[q])delete i[q];else i[q]=1}));break;
     case 'nofill':mutate('Sans fond',its=>its.forEach(i=>delete i.fill));break;
     case 'fit':mutate('Ajustement de la photo',its=>its.forEach(i=>{if(i.img){i.img.fit=b.dataset.m;i.img.z=1;i.img.ox=50;i.img.oy=50}}));break;
     case 'irot':mutate('Rotation de la photo',its=>its.forEach(i=>{if(i.img)i.img.r=((i.img.r||0)+90)%360}));break;

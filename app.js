@@ -251,14 +251,10 @@ async function cloudStart(){
           const id=(pl.new&&pl.new.id)||(pl.old&&pl.old.id);if(!id||CLOUD.pending.has(id))return;
           if(pl.eventType==='DELETE'){if(pl.old&&pl.old.user_id&&pl.old.user_id!==CLOUD.user.id&&books.get(id)&&!books.get(id)._owner)return;books.delete(id);if(IDB.ok)idbDel('book:'+id).catch(()=>{})}
           else{const ow=pl.new.user_id;const ex=books.get(id);if(ex&&ow&&ow!==CLOUD.user.id&&!ex._owner)return; // same id as one of my own books
-            const cur_=books.get(id);if(cur_&&same(strip({...cur_,_owner:undefined}),strip({...pl.new.data,id,_owner:undefined})))return;takeRemoteBook(id,pl.new.data,ow);if(inCreation(books.get(id)))applyCreation(books.get(id));setSaved('Mis à jour depuis un autre appareil · '+stamp())}
+            const cur_=books.get(id);if(cur_&&same(strip({...cur_,_owner:undefined}),strip({...pl.new.data,id,_owner:undefined})))return;takeRemoteBook(id,pl.new.data,ow);setSaved('Mis à jour depuis un autre appareil · '+stamp())}
           softRender()})
-        .on('postgres_changes',{event:'*',schema:'public',table:'blocks'},crOnBlock)
-        .on('postgres_changes',{event:'*',schema:'public',table:'book_presence'},crOnPresence)
-        .on('postgres_changes',{event:'*',schema:'public',table:'project_docs'},pjOnDoc)
         .on('postgres_changes',{event:'*',schema:'public',table:'project_todos'},pjOnTodo)
         .on('postgres_changes',{event:'*',schema:'public',table:'profiles'},pl=>{const r=pl.new&&pl.new.id?pl.new:null;if(!r)return;PROF.all.set(r.id,r);if(r.id===myId())PROF.me=r;softRender();if(view.profile)renderProfile()})
-        .on('postgres_changes',{event:'*',schema:'public',table:'creations'},pl=>{if(pl.new&&pl.new.book_id)crTake(pl.new).then(()=>softRender())})
         .on('postgres_changes',{event:'*',schema:'public',table:'creation_images'},pl=>{const r=pl.new;const b=r&&books.get(r.book_id);if(b&&r.data){const k=crImg(b,r.key);captures[k]=r.data;if(IDB.ok)idbPut('cap:'+k,r.data).catch(()=>{});softRender()}})
         .on('postgres_changes',{event:'*',schema:'public',table:'book_versions',filter:'user_id=eq.'+CLOUD.user.id},pl=>{
           const k=(pl.new&&pl.new.key)||(pl.old&&pl.old.key);versions=versions.filter(v=>v.key!==k);
@@ -287,7 +283,7 @@ async function cloudInit(){
   if(CLOUD.user)await cloudStart();else render();
 }
 function forgetAccount(){
-  const ids=[...books.keys()];books.clear();versions=[];CR.byBook.clear();PJ.docs.clear();PJ.todos.clear();CLOUD.pending.clear();try{savePending()}catch(e){}
+  const ids=[...books.keys()];books.clear();versions=[];CR.byBook.clear();PJ.todos.clear();CLOUD.pending.clear();try{savePending()}catch(e){}
   if(IDB.ok){ids.forEach(id=>idbDel('book:'+id).catch(()=>{}));}loaded=false;view.files=null;view.accounts=null;view.profile=null;PROF.me=null;PROF.all.clear();PROF.pk=null;location.hash='#avancement';
 }
 const genPass=()=>{const a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';const r=crypto.getRandomValues(new Uint32Array(12));return [...r].map(x=>a[x%a.length]).join('').replace(/(.{4})(?!$)/g,'$1-')};
@@ -299,7 +295,7 @@ async function openAccounts(){view.menu=false;view.accounts={list:null,err:'',ms
 function renderAccounts(){const v=view.accounts;if(!v)return;const me=myId();
   const row=u=>{const arm=v.armed===u.id;return `<div class="acct ${u.disabled?'off':''}"><div class="acct-n"><span class="acct-who">${avatar(u,u.name||u.email)}<input class="f sm" data-pact="acct-name" data-id="${esc(u.id)}" value="${esc(u.name||'')}" placeholder="Nom affiché" aria-label="Nom affiché de ${esc(u.email)}"><b>${esc(u.email)}</b>${u.admin?'<span class="tag-admin">Administrateur</span>':''}</span><span class="small muted">créé ${u.created_at?fmtVer(u.created_at):'—'} · dernière connexion ${u.last_sign_in_at?fmtVer(u.last_sign_in_at):'jamais'}${u.disabled?' · <b class="err">désactivé</b>':''}${u.id===me?' · vous':''}</span>
     ${v.shown&&v.shown.id===u.id?`<span class="acct-pw">Nouveau mot de passe : <code>${esc(v.shown.password)}</code> <button class="btn ghost sm" data-act="acct-copy">Copier</button></span>`:''}</div>
-    <div class="acct-a"><label class="small acct-mode" title="Expert : conception, chemin de fer, InDesign. Simple : pages, photos et textes seulement (l'interface simplifiée arrive avec la prochaine étape ; le choix est déjà enregistré).">Interface <select class="f sm" data-pact="acct-mode" data-id="${esc(u.id)}"><option value="expert" ${u.mode!=='simple'?'selected':''}>Expert</option><option value="simple" ${u.mode==='simple'?'selected':''}>Simple</option></select></label>${u.id===me?'':`<button class="btn ghost sm" data-act="acct-pass" data-id="${esc(u.id)}">Nouveau mot de passe</button><button class="btn ghost sm" data-act="${u.disabled?'acct-enable':'acct-disable'}" data-id="${esc(u.id)}">${u.disabled?'Réactiver':'Désactiver'}</button><button class="btn ghost sm danger ${arm?'armed':''}" data-act="acct-del" data-id="${esc(u.id)}" title="Supprime le compte et les livres dont il est propriétaire">${arm?'Confirmer : compte et livres supprimés':'Supprimer'}</button>`}</div></div>`};
+    <div class="acct-a"><label class="small acct-mode" title="Expert : conception, chemin de fer, Atelier. Simple : pages, photos et textes seulement (l'interface simplifiée arrive avec la prochaine étape ; le choix est déjà enregistré).">Interface <select class="f sm" data-pact="acct-mode" data-id="${esc(u.id)}"><option value="expert" ${u.mode!=='simple'?'selected':''}>Expert</option><option value="simple" ${u.mode==='simple'?'selected':''}>Simple</option></select></label>${u.id===me?'':`<button class="btn ghost sm" data-act="acct-pass" data-id="${esc(u.id)}">Nouveau mot de passe</button><button class="btn ghost sm" data-act="${u.disabled?'acct-enable':'acct-disable'}" data-id="${esc(u.id)}">${u.disabled?'Réactiver':'Désactiver'}</button><button class="btn ghost sm danger ${arm?'armed':''}" data-act="acct-del" data-id="${esc(u.id)}" title="Supprime le compte et les livres dont il est propriétaire">${arm?'Confirmer : compte et livres supprimés':'Supprimer'}</button>`}</div></div>`};
   showModal(`<div class="row" style="justify-content:space-between"><h3>Comptes des utilisateurs</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>
     <p class="small muted" style="margin:0">Personne ne peut créer de compte seul : vous créez chaque compte ici et transmettez l'adresse et le mot de passe à la personne. À sa première connexion, elle pourra activer Face ID, Touch ID ou une clé d'accès et changer son mot de passe (menu › Mon profil et ma connexion). Pour qu'elle voie un livre, partagez-le avec son adresse (bouton Partager du livre).</p>
     <form class="acct-new" id="acct-form" novalidate><input class="f" id="ac-name" type="text" placeholder="Nom affiché" autocomplete="off" value="${esc(v.draft.name||'')}"><input class="f" id="ac-email" type="email" placeholder="Adresse e-mail" autocomplete="off" value="${esc(v.draft.email)}">
@@ -319,7 +315,7 @@ function renderMyPass(){const v=view.myPass;if(!v)return;
 /* ---- profiles and quick sign-in (Face ID, Touch ID, Windows Hello, security key: « passkeys ») ---- */
 const initials=n=>{const w=String(n||'').trim().split(/[\s._-]+/).filter(Boolean);return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase()};
 const avatar=(p,name)=>`<span class="avatar" style="--h:${(p&&Number.isFinite(+p.hue))?+p.hue:330}" aria-hidden="true">${esc(initials((p&&(p.display_name||p.name))||name))}</span>`;
-const MODES={expert:['Expert','Toutes les étapes : conception, chemin de fer, mises en page, InDesign.'],simple:['Simple','Les pages, les photos et les textes, sans les étapes de conception.']};
+const MODES={expert:['Expert','Toutes les étapes : conception, chemin de fer, mises en page, Atelier.'],simple:['Simple','Les pages, les photos et les textes, sans les étapes de conception.']};
 async function profLoad(){if(!cloudOn())return;
   try{const {data,error}=await CLOUD.sb.from('profiles').select('id,display_name,hue,mode,is_admin');if(error)throw error;
     PROF.all=new Map((data||[]).map(p=>[p.id,p]));PROF.me=PROF.all.get(CLOUD.user.id)||null;PROF.ok=true}
@@ -366,6 +362,7 @@ function renderProfile(){const v=view.profile;if(!v)return;const p=PROF.me||{};c
     <form id="profile-form" class="pf" novalidate>
       <div class="pf-top">${avatar({hue:v.hue},typed||myName())}<label class="small">Nom affiché<input class="f" id="pf-name" maxlength="60" autocomplete="name" value="${esc(typed)}"></label></div>
       <div class="small">Couleur<div class="pf-hues" role="radiogroup" aria-label="Couleur de votre pastille">${HUES.map(hh=>`<button type="button" class="pf-hue ${+v.hue===hh?'on':''}" style="--h:${hh}" data-act="prof-hue" data-h="${hh}" role="radio" aria-checked="${+v.hue===hh}" aria-label="Teinte ${hh}"></button>`).join('')}</div></div>
+      <div class="small">Apparence<div class="seg" role="group" aria-label="Apparence" style="margin-top:4px">${[['dark','Sombre'],['light','Clair']].map(([k,l])=>`<button type="button" data-act="theme" data-t="${k}" aria-pressed="${(document.documentElement.dataset.theme||'dark')===k}">${l}</button>`).join('')}</div><span class="small muted" style="display:block;margin-top:4px">Réglage gardé sur cet appareil.</span></div>
       <p class="small muted" style="margin:0">Votre nom et votre couleur s'affichent pour les personnes avec qui vous partagez un livre (qui est sur le site, notes, textes modifiés).</p>
       <div class="pf-kv"><span class="small muted">Adresse</span><span>${esc((CLOUD.user&&CLOUD.user.email)||'')}</span><span class="small muted">Interface</span><span><b>${md[0]}</b>${p.is_admin?' · <span class="tag-admin">Administrateur</span>':''}<br><span class="small muted">${md[1]} Ce réglage est fait par l'administrateur.</span></span></div>
       ${PROF.ok===false?'<p class="err small" role="alert" style="margin:0">Les profils ne sont pas encore installés dans Supabase (supabase-profils.sql) : le nom ne peut pas être enregistré.</p>':''}
@@ -381,7 +378,7 @@ function renderProfile(){const v=view.profile;if(!v)return;const p=PROF.me||{};c
 async function profSave(){const v=view.profile;if(!v)return;const name=document.getElementById('pf-name').value.trim().slice(0,60);v.name=name;v.err='';v.msg='';
   if(!name){v.err='Indiquez un nom.';renderProfile();return}
   const {data,error}=await CLOUD.sb.from('profiles').update({display_name:name,hue:v.hue,updated_at:new Date().toISOString()}).eq('id',myId()).select('id,display_name,hue,mode,is_admin');
-  if(error||!data||!data.length){v.err='Profil non enregistré'+(error?' : '+error.message:'.')}else{PROF.me=data[0];PROF.all.set(data[0].id,data[0]);v.msg='Profil enregistré.';if(CR.presKey)crTrack()}
+  if(error||!data||!data.length){v.err='Profil non enregistré'+(error?' : '+error.message:'.')}else{PROF.me=data[0];PROF.all.set(data[0].id,data[0]);v.msg='Profil enregistré.'}
   if(view.profile===v)renderProfile();render()}
 function renderGate(){
   const pk=pkSupported(),known=pk&&pkKnown();
@@ -525,7 +522,7 @@ function renderHistSlot(){
       <p class="small muted" style="padding:4px 10px;margin:0">L'historique ci-dessus couvre la séance en cours.</p>
       ${verSection()}</div>`:''}</span>`;
 }
-function save(b,quiet){b.updatedAt=new Date().toISOString();books.set(b.id,b);if(!applyingHist)record(b);if(!quiet)render();crPush(b);
+function save(b,quiet){b.updatedAt=new Date().toISOString();books.set(b.id,b);if(!applyingHist)record(b);if(!quiet)render();
   if(mode!=='db'){saveLocal(b.id);return}
   const p=pending.get(b.id)||{};clearTimeout(p.t);p.t=setTimeout(()=>flush(b.id),450);pending.set(b.id,p);setSaved('Enregistrement…')}
 async function flush(id){const p=pending.get(id);if(!p)return;if(p.writing){p.again=true;return}
@@ -589,7 +586,7 @@ function layVisual(l){
   return `<div class="halves"><div class="half">${L?`<img src="${esc(L)}" alt="">`:''}</div><div class="half">${R?`<img src="${esc(R)}" alt="">`:''}</div></div>`;
 }
 
-/* ================= files out (zip, csv, InDesign) ================= */
+/* ================= files out (zip, csv) ================= */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(u8){let crc=0xFFFFFFFF;for(let i=0;i<u8.length;i++)crc=CRC_T[(crc^u8[i])&0xFF]^(crc>>>8);return (crc^0xFFFFFFFF)>>>0}
 function makeZip(files){
@@ -617,32 +614,13 @@ function buildCsv(b){
     list.forEach((a,i)=>lines.push([r.label,pg,side==='l'?'gauche':'droite',r.event,lname,i+1,a.p,baseName(a.p),a.d?new Date(a.d).toLocaleString('fr-FR'):''].map(q).join(';')))}
   return '﻿'+lines.join('\r\n')}
 const asciiJson=o=>JSON.stringify(o,null,1).replace(/[\u007f-￿]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-function buildJsx(b){
-  const ev=evById(b),plm=plById(b),PL=usesPL(b);const pages=[];
-  for(let p=1;p<=b.pageCount;p++){
-    const key=spreadKeyOf(p),side=pageSideOf(p);const list=sideEntries(b,key,side);const l=PL?plm[b.pageLay[p]]:null;
-    let photos=[],slots=null,nf=0;
-    if(l){const F=pageFill(l,list);nf=F.frs.length;slots=[];F.frs.forEach((f,j)=>{const en=F.map.get(f.id);if(en){photos.push(en.a.p);slots.push(j)}});F.extra.forEach(en=>{photos.push(en.a.p);slots.push(-1)})}
-    else photos=list.map(x=>x.a.p);
-    const sts=PL?pageStories(b,p):[];const texts=[];
-    sts.forEach((st,i)=>{const rec=b.texts[st.tkey];if(hasText(rec))texts.push({i,paras:rec.paras.map(pp=>({al:pp.al||'',runs:(pp.runs||[]).filter(r=>r.t).map(r=>({t:r.t,b:r.b?1:0,c:r.c?1:0}))}))})});
-    if(!photos.length&&!texts.length)continue;
-    const e=ev[b.pages[p]];const nm=(b.spreadNames||{})[key]||'';
-    pages.push({page:p,label:`p. ${p}${p%2?' (droite)':' (gauche)'}${nm?' · '+nm:''}`,event:e?e.name:'',photos,slots,nf,texts,ns:sts.length});
-  }
-  const data={book:b.title,root:b.photoRoot||'',generated:new Date().toLocaleString('fr-FR'),onlyEmpty:true,rowTolerance:3,
-    roots:bookFolders(b).slice(1).map(f=>f.name),placeholders:[...new Set(b.pl.flatMap(l=>l.ph||[]))],pages};
-  return '\uFEFF'+JSX_TEMPLATE.replace('@@TITLE@@',b.title.replace(/[\r\n]/g,' ')).replace('@@DATE@@',data.generated).replace('@@DATA@@',()=>asciiJson(data));
-}
-const JSX_TEMPLATE="// moodbook - conception livre : photos et textes dans InDesign\n// Livre : @@TITLE@@ (g\u00e9n\u00e9r\u00e9 le @@DATE@@)\n// Installation : Fen\u00eatre > Utilitaires > Scripts, clic droit sur \u00ab Utilisateur \u00bb > Faire appara\u00eetre dans le Finder / l'Explorateur,\n// copiez ce fichier dans ce dossier, puis double-cliquez sur son nom dans le panneau Scripts (document du livre ouvert).\n// Une palette s'ouvre : choisissez une page, chargez ses photos dans le curseur et cliquez dans les blocs image dans l'ordre voulu,\n// ou utilisez le placement automatique. Les textes r\u00e9dig\u00e9s dans l'application se versent dans les blocs texte sans toucher\n// \u00e0 leur mise en forme. Chaque action s'annule avec \u00c9dition > Annuler.\n#target indesign\n#targetengine \"cheminDeFerPhotos\"\nvar DATA = @@DATA@@;\n(function () {\n  if (app.documents.length === 0) { alert(\"Ouvrez d'abord le document InDesign du livre.\"); return; }\n  var doc = app.activeDocument, base = null, baseChecked = false;\n  try { base = doc.filePath; } catch (e) { base = null; }\n  var PH = DATA.placeholders || [];\n  function has(a, v) { for (var i = 0; i < a.length; i++) if (a[i] === v) return true; return false; }\n  // Finds a photo: first at its path relative to the folder, otherwise by its file name anywhere inside the folder.\n  var indexes = {};\n  function nm(s) { try { s = decodeURI(s); } catch (e) {} return String(s).toLowerCase(); }\n  function walk(folder, depth) {\n    if (depth > 8) return;\n    var items = folder.getFiles();\n    for (var i = 0; i < items.length; i++) {\n      var it = items[i];\n      if (it instanceof Folder) { if (nm(it.name).charAt(0) !== \".\") walk(it, depth + 1); }\n      else { var k = nm(it.name); if (!index[k]) index[k] = it; }\n    }\n  }\n  function fileAt(folder, rel, deep) {\n    if (!folder) return null;\n    var f = new File(folder.fullName + \"/\" + rel); if (f.exists) return f;\n    var parts = rel.split(\"/\");\n    for (var s = 1; s < parts.length; s++) { f = new File(folder.fullName + \"/\" + parts.slice(s).join(\"/\")); if (f.exists) return f; }\n    if (deep === false) return null;\n    if (!indexes[folder.fullName]) { index = {}; walk(folder, 0); indexes[folder.fullName] = index; }\n    return indexes[folder.fullName][nm(parts[parts.length - 1])] || null;\n  }\n  var index = null, extra = {};\n  // Photos of extra folders are stored as \"@folder name/\u2026\": look inside the main folder first, then ask once for that folder\n  function resolve(rel) {\n    if (rel.charAt(0) !== \"@\") return fileAt(base, rel);\n    var cut = rel.indexOf(\"/\"), fname = rel.slice(1, cut), rest = rel.slice(cut + 1);\n    if (extra[fname] === undefined) {\n      var inBase = fileAt(base, fname + \"/\" + rest);\n      if (inBase) return inBase;\n      extra[fname] = Folder.selectDialog(\"S\u00e9lectionnez le dossier photos \u00ab \" + fname + \" \u00bb\") || null;\n    }\n    return extra[fname] ? fileAt(extra[fname], rest) : null;\n  }\n  // Pages to fill, in book order (photos and/or texts)\n  var items = DATA.pages || [];\n  if (!items.length) { alert(\"Rien \u00e0 placer : ni photo ni texte.\"); return; }\n  var nPhotos = 0, nTexts = 0;\n  for (var c0 = 0; c0 < items.length; c0++) { nPhotos += items[c0].photos.length; nTexts += (items[c0].texts || []).length; }\n  // The photo folder is only looked for when photos are placed\n  function ensureBase() {\n    if (baseChecked) return !!base;\n    var probe = null;\n    for (var pi = 0; pi < items.length && !probe; pi++) for (var pj = 0; pj < items[pi].photos.length && !probe; pj++) if (items[pi].photos[pj].charAt(0) !== \"@\") probe = items[pi].photos[pj];\n    var tries = [];\n    if (base) { tries.push(base); if (base.parent) tries.push(base.parent); }\n    var found = null;\n    if (!probe) found = base || Folder.desktop;\n    for (var t = 0; t < tries.length && !found; t++) if (fileAt(tries[t], probe, t === 0)) found = tries[t];\n    while (!found) {\n      var fol = Folder.selectDialog(\"Photos introuvables. S\u00e9lectionnez le dossier qui contient les photos du livre (celui choisi dans l'application : \u00ab \" + DATA.root + \" \u00bb)\");\n      if (!fol) return false;\n      if (fileAt(fol, probe)) found = fol;\n      else if (!confirm(\"La photo \u00ab \" + probe.split(\"/\").pop() + \" \u00bb n'est pas dans ce dossier ni ses sous-dossiers.\\nChoisir un autre dossier ?\")) return false;\n    }\n    base = found; baseChecked = true; return true;\n  }\n\n  function pageByNumber(n) { var p = doc.pages.itemByName(String(n)); if (p.isValid) return p; if (n - 1 < doc.pages.length) return doc.pages[n - 1]; return null; }\n  // Items of a page, the same way the MEP export sees them: an item straddling two pages belongs to the left one\n  function itemsOfPage(page) {\n    var spread = page.parent, pages = spread.pages, out = [], all = spread.allPageItems, idx = -1;\n    for (var q = 0; q < pages.length; q++) if (pages[q].id === page.id) idx = q;\n    for (var i = 0; i < all.length; i++) {\n      var it = all[i], gb;\n      try { gb = it.geometricBounds; } catch (e) { continue; }\n      var own = -1;\n      for (var q2 = 0; q2 < pages.length; q2++) { var pb = pages[q2].bounds; if (Math.min(gb[3], pb[3]) - Math.max(gb[1], pb[1]) > 0.5 && Math.min(gb[2], pb[2]) - Math.max(gb[0], pb[0]) > 0.5) { own = q2; break; } }\n      if (own === idx) out.push(it);\n    }\n    return out;\n  }\n  function byPosition(a, b) { var A = a.geometricBounds, B = b.geometricBounds; var dy = A[0] - B[0]; if (Math.abs(dy) > DATA.rowTolerance) return dy; return A[1] - B[1]; }\n  function linkName(fr) { try { var g = fr.allGraphics; return g.length ? nm(g[0].itemLink.name) : \"\"; } catch (e) { return \"\"; } }\n  function isPlaceholder(fr) { var l = linkName(fr); if (!l) return true; for (var i = 0; i < PH.length; i++) if (nm(PH[i]) === l) return true; return false; }\n  // Photo blocks of a page: graphic frames that are empty or still hold the placeholder image of the MEP\n  function graphicFrames(page) {\n    var out = [], all = itemsOfPage(page);\n    for (var i = 0; i < all.length; i++) {\n      var it = all[i];\n      if (!(it instanceof Rectangle || it instanceof Polygon || it instanceof Oval)) continue;\n      try { if (it.parent instanceof Character) continue; if (it.contentType !== ContentType.GRAPHIC_TYPE) continue; if (it.locked) continue; } catch (e) { continue; }\n      if (DATA.onlyEmpty && !isPlaceholder(it)) continue;\n      out.push(it);\n    }\n    out.sort(byPosition);\n    return out;\n  }\n  function withPoints(fn) {\n    var vp = doc.viewPreferences, h = vp.horizontalMeasurementUnits, v = vp.verticalMeasurementUnits;\n    try { vp.horizontalMeasurementUnits = MeasurementUnits.POINTS; vp.verticalMeasurementUnits = MeasurementUnits.POINTS; return fn(); }\n    finally { try { vp.horizontalMeasurementUnits = h; vp.verticalMeasurementUnits = v; } catch (e) {} }\n  }\n  function fitIn(fr) { try { fr.fit(FitOptions.FILL_PROPORTIONALLY); fr.fit(FitOptions.CENTER_CONTENT); } catch (e) {} }\n  function lst(t, a) { return a.length ? \"\\n\\n\" + t + \" (\" + a.length + \") :\\n\" + a.slice(0, 12).join(\"\\n\") + (a.length > 12 ? \"\\n...\" : \"\") : \"\"; }\n  function autoPlace(list) {\n    if (!ensureBase()) return;\n    var placed = 0, missing = [], noFrame = [], noPage = [], loose = [];\n    app.doScript(function () {\n      withPoints(function () {\n        for (var i = 0; i < list.length; i++) {\n          var it = list[i], pg = pageByNumber(it.page);\n          if (!it.photos.length) continue;\n          if (!pg) { noPage.push(it.page); continue; }\n          var frames = graphicFrames(pg), used = {};\n          // Same number of blocks as the layout in the application: each photo goes to the block chosen there\n          var useSlots = it.slots && it.nf && frames.length === it.nf;\n          for (var j = 0; j < it.photos.length; j++) {\n            // A photo not put in a block in the application is never placed automatically\n            if (it.slots && it.slots[j] < 0) { loose.push(it.label + \" : \" + it.photos[j].split(\"/\").pop()); continue; }\n            var f = resolve(it.photos[j]);\n            if (!f) { missing.push(it.label + \" : \" + it.photos[j]); continue; }\n            var fi = -1;\n            if (useSlots && it.slots[j] >= 0 && !used[it.slots[j]]) fi = it.slots[j];\n            else for (var k = 0; k < frames.length; k++) if (!used[k] && !(useSlots && has(it.slots, k))) { fi = k; break; }\n            if (fi < 0) for (var k2 = 0; k2 < frames.length; k2++) if (!used[k2]) { fi = k2; break; }\n            if (fi < 0) { noFrame.push(it.label + \" : \" + it.photos[j]); continue; }\n            used[fi] = true;\n            try { frames[fi].place(f); fitIn(frames[fi]); placed++; } catch (e) { missing.push(it.label + \" : \" + it.photos[j] + \" (\" + e.message + \")\"); }\n          }\n        }\n      });\n    }, ScriptLanguage.JAVASCRIPT, undefined, UndoModes.ENTIRE_SCRIPT, \"Placer les photos (chemin de fer)\");\n    alert(placed + \" photo(s) plac\u00e9e(s).\" + lst(\"Pas assez de blocs image vides\", noFrame) + lst(\"Fichiers introuvables\", missing) + lst(\"Pages absentes du document\", noPage) + lst(\"Pas encore dans un bloc (\u00e0 placer avec le curseur)\", loose));\n  }\n\n  // ---------- texts ----------\n  function onlyGraphic(story) { try { return story.allGraphics.length > 0 && String(story.contents).replace(/[\\s\ufffc]/g, \"\") === \"\"; } catch (e) { return false; } }\n  // Stories that start on this page, in reading order (top to bottom, then left to right), as in the application\n  function storiesOfPage(page) {\n    var all = itemsOfPage(page), heads = [];\n    for (var i = 0; i < all.length; i++) {\n      var it = all[i];\n      if (!(it instanceof TextFrame)) continue;\n      try { if (it.parent instanceof Character) continue; if (it.parentStory.textContainers[0].id !== it.id) continue; if (onlyGraphic(it.parentStory)) continue; } catch (e) { continue; }\n      heads.push(it);\n    }\n    heads.sort(byPosition);\n    var out = []; for (var h = 0; h < heads.length; h++) out.push(heads[h].parentStory);\n    return out;\n  }\n  function plain(p) { var s = \"\"; for (var i = 0; i < p.runs.length; i++) s += p.runs[i].t; return s; }\n  var BOLD = [\"Bold\", \"Semibold\", \"SemiBold\", \"Demi\", \"Black\", \"Heavy\", \"Medium\", \"Gras\"];\n  function setBold(story, from, to) {\n    var ch = story.characters[from], fam;\n    try { fam = ch.appliedFont.fontFamily; } catch (e) { return false; }\n    var cur = String(ch.fontStyle), want = /italic|oblique/i.test(cur) ? [\" Italic\", \"\"] : [\"\"];\n    for (var i = 0; i < BOLD.length; i++) for (var w = 0; w < want.length; w++) {\n      var st = BOLD[i] + want[w];\n      if (app.fonts.itemByName(fam + \"\\t\" + st).isValid) { story.characters.itemByRange(from, to).fontStyle = st; return true; }\n    }\n    return false;\n  }\n  // Replaces the text paragraph by paragraph: each paragraph keeps the formatting of the layout (style of its first character),\n  // extra paragraphs take the style of the last one. Bold, capitals and left/right alignment are then added on top.\n  function setStory(story, paras, warn) {\n    if (!paras.length) paras = [{ runs: [{ t: \"\" }] }];\n    var n = paras.length;\n    while (story.paragraphs.length < n) story.insertionPoints[-1].contents = \"\\r\";\n    if (story.paragraphs.length > n) {\n      story.paragraphs.itemByRange(n, story.paragraphs.length - 1).remove();\n      var last = story.characters[-1]; if (last.isValid && last.contents === \"\\r\") last.remove();\n    }\n    for (var i = n - 1; i >= 0; i--) {\n      var p = story.paragraphs[i], L = p.characters.length, endsCR = L > 0 && p.characters[L - 1].contents === \"\\r\", vis = endsCR ? L - 1 : L, txt = plain(paras[i]);\n      if (vis === 0) { if (txt) p.insertionPoints[0].contents = txt; }\n      else { if (vis > 1) p.characters.itemByRange(1, vis - 1).remove(); if (txt) p.characters[0].contents = txt; else p.characters[0].remove(); }\n    }\n    for (var i2 = 0; i2 < n; i2++) {\n      var para = story.paragraphs[i2], start = para.characters[0].index, off = 0, P = paras[i2];\n      if (P.al === \"l\") para.justification = Justification.LEFT_ALIGN;\n      else if (P.al === \"r\") para.justification = Justification.RIGHT_ALIGN;\n      for (var r = 0; r < P.runs.length; r++) {\n        var run = P.runs[r], len = run.t.length;\n        if (len && run.b && !setBold(story, start + off, start + off + len - 1)) warn.push(\"gras indisponible pour cette police\");\n        if (len && run.c) story.characters.itemByRange(start + off, start + off + len - 1).capitalization = Capitalization.ALL_CAPS;\n        off += len;\n      }\n    }\n  }\n  function injectTexts(list) {\n    var done = 0, missing = [], warn = [], noPage = [];\n    app.doScript(function () {\n      withPoints(function () {\n        for (var i = 0; i < list.length; i++) {\n          var it = list[i]; if (!it.texts || !it.texts.length) continue;\n          var pg = pageByNumber(it.page); if (!pg) { noPage.push(it.page); continue; }\n          var stories = storiesOfPage(pg);\n          for (var k = 0; k < it.texts.length; k++) {\n            var tx = it.texts[k]; if (!tx) continue;\n            var st = stories[tx.i];\n            if (!st) { missing.push(it.label + \" : bloc texte n\u00b0 \" + (tx.i + 1) + \" absent\"); continue; }\n            try { setStory(st, tx.paras, warn); done++; } catch (e) { missing.push(it.label + \" : \" + e.message); }\n          }\n          if (stories.length !== it.ns) warn.push(it.label + \" : \" + stories.length + \" bloc(s) texte dans InDesign, \" + it.ns + \" dans la mise en page de l'application\");\n        }\n      });\n    }, ScriptLanguage.JAVASCRIPT, undefined, UndoModes.ENTIRE_SCRIPT, \"Verser les textes (chemin de fer)\");\n    var w2 = []; for (var x = 0; x < warn.length; x++) if (!has(w2, warn[x])) w2.push(warn[x]);\n    alert(done + \" texte(s) vers\u00e9(s), mise en forme de la maquette conserv\u00e9e.\" + lst(\"Non vers\u00e9s\", missing) + lst(\"\u00c0 v\u00e9rifier\", w2) + lst(\"Pages absentes du document\", noPage));\n  }\n\n  // ---------- palette ----------\n  var w = new Window(\"palette\", \"moodbook \u00b7 \" + DATA.book, undefined, { resizeable: true });\n  w.orientation = \"column\"; w.alignChildren = [\"fill\", \"top\"]; w.spacing = 6; w.margins = 10;\n  var help = w.add(\"statictext\", undefined, \"1. Choisissez une page.  2. \u00ab Charger dans le curseur \u00bb, puis cliquez dans les blocs image dans l'ordre voulu (\u00c9chap vide le curseur).  Ou s\u00e9lectionnez un bloc et une photo, puis \u00ab Placer dans le bloc \u00bb.\", { multiline: true });\n  help.preferredSize = [460, 44];\n  w.add(\"statictext\", undefined, \"Pages :\");\n  var pageList = w.add(\"listbox\", undefined, []); pageList.preferredSize = [460, 200];\n  for (var i = 0; i < items.length; i++) {\n    var tN = (items[i].texts || []).length;\n    pageList.add(\"item\", items[i].label + \"  \u2014  \" + items[i].photos.length + \" photo(s)\" + (tN ? \" \u00b7 \" + tN + \" texte(s)\" : \"\"));\n  }\n  w.add(\"statictext\", undefined, \"Photos de la page (ordre de l'application) :\");\n  var photoList = w.add(\"listbox\", undefined, [], { multiselect: true }); photoList.preferredSize = [460, 130];\n  var g1 = w.add(\"group\"); g1.alignment = [\"fill\", \"top\"];\n  var bGo = g1.add(\"button\", undefined, \"Aller \u00e0 la page\");\n  var bGun = g1.add(\"button\", undefined, \"Charger dans le curseur\");\n  var bSel = g1.add(\"button\", undefined, \"Placer dans le bloc\");\n  var g2 = w.add(\"group\"); g2.alignment = [\"fill\", \"top\"];\n  var bAutoPage = g2.add(\"button\", undefined, \"Photos : cette page\");\n  var bAutoAll = g2.add(\"button\", undefined, \"Photos : tout le livre\");\n  var g3 = w.add(\"group\"); g3.alignment = [\"fill\", \"top\"];\n  var bTxtPage = g3.add(\"button\", undefined, \"Textes : cette page\");\n  var bTxtAll = g3.add(\"button\", undefined, \"Textes : tout le livre\");\n  var bClose = g3.add(\"button\", undefined, \"Fermer\");\n  if (!nTexts) { bTxtPage.enabled = false; bTxtAll.enabled = false; }\n  if (!nPhotos) { bGun.enabled = false; bSel.enabled = false; bAutoPage.enabled = false; bAutoAll.enabled = false; }\n  var status = w.add(\"statictext\", undefined, items.length + \" pages \u00b7 \" + nPhotos + \" photo(s) \u00b7 \" + nTexts + \" texte(s).\", { truncate: \"end\" }); status.preferredSize = [460, 18];\n  var cur = null, curFiles = null;\n  function current() { return pageList.selection ? items[pageList.selection.index] : null; }\n  function fillPhotos() {\n    photoList.removeAll(); cur = current(); if (!cur) return;\n    curFiles = [];\n    for (var j = 0; j < cur.photos.length; j++) {\n      var f = baseChecked ? resolve(cur.photos[j]) : null; curFiles.push(f);\n      photoList.add(\"item\", (j + 1) + \". \" + cur.photos[j].split(\"/\").pop() + (cur.slots ? (cur.slots[j] >= 0 ? \"  \u2192 bloc \" + (cur.slots[j] + 1) : \"  (\u00e0 placer)\") : \"\") + (baseChecked && !f ? \"   (introuvable)\" : \"\"));\n    }\n    status.text = cur.label + (cur.event ? \" \u00b7 \" + cur.event.split(\"\\n\")[0] : \"\");\n  }\n  function filesNow() { if (!ensureBase()) return null; curFiles = []; for (var j = 0; j < cur.photos.length; j++) curFiles.push(resolve(cur.photos[j])); return curFiles; }\n  function goTo() { if (!cur) return null; var pg = pageByNumber(cur.page); if (!pg) { status.text = \"Page \" + cur.page + \" absente du document.\"; return null; } try { app.activeWindow.activePage = pg; } catch (e) {} return pg; }\n  function chosenFiles() {\n    var out = []; if (!filesNow()) return out;\n    if (photoList.selection && photoList.selection.length) { for (var k = 0; k < photoList.selection.length; k++) { var f = curFiles[photoList.selection[k].index]; if (f) out.push(f); } }\n    else for (var j = 0; j < curFiles.length; j++) if (curFiles[j]) out.push(curFiles[j]);\n    return out;\n  }\n  pageList.onChange = function () { fillPhotos(); goTo(); };\n  bGo.onClick = function () { if (!cur) { status.text = \"Choisissez d'abord une page.\"; return; } goTo(); };\n  bGun.onClick = function () {\n    if (!cur) { status.text = \"Choisissez d'abord une page.\"; return; }\n    var files = chosenFiles(); if (!files.length) { status.text = \"Aucune photo trouv\u00e9e pour cette page.\"; return; }\n    goTo();\n    try { doc.placeGuns.loadPlaceGun(files, false); status.text = files.length + \" photo(s) dans le curseur : cliquez dans les blocs, dans l'ordre voulu.\"; }\n    catch (e) { alert(\"Le curseur charg\u00e9 n'est pas disponible dans cette version d'InDesign.\\nUtilisez \u00ab Placer dans le bloc \u00bb ou le placement automatique.\\n\\n\" + e.message); }\n  };\n  bSel.onClick = function () {\n    if (!cur) { status.text = \"Choisissez d'abord une page.\"; return; }\n    var files = chosenFiles(); if (!files.length) { status.text = \"S\u00e9lectionnez une photo dans la liste.\"; return; }\n    if (!app.selection.length) { status.text = \"S\u00e9lectionnez d'abord un bloc image dans le document.\"; return; }\n    var fr = app.selection[0];\n    try { if (!(fr instanceof Rectangle || fr instanceof Polygon || fr instanceof Oval) && fr.parent) fr = fr.parent; } catch (e) {}\n    if (!(fr instanceof Rectangle || fr instanceof Polygon || fr instanceof Oval)) { status.text = \"La s\u00e9lection n'est pas un bloc image.\"; return; }\n    app.doScript(function () { fr.place(files[0]); fitIn(fr); }, ScriptLanguage.JAVASCRIPT, undefined, UndoModes.ENTIRE_SCRIPT, \"Placer une photo\");\n    status.text = \"\u00ab \" + decodeURI(files[0].name) + \" \u00bb plac\u00e9e.\";\n    if (photoList.selection && photoList.selection.length) { var nx = photoList.selection[photoList.selection.length - 1].index + 1; photoList.selection = null; if (nx < photoList.items.length) photoList.selection = nx; }\n  };\n  bAutoPage.onClick = function () { if (!cur) { status.text = \"Choisissez d'abord une page.\"; return; } goTo(); autoPlace([cur]); };\n  bAutoAll.onClick = function () { autoPlace(items); };\n  bTxtPage.onClick = function () { if (!cur) { status.text = \"Choisissez d'abord une page.\"; return; } if (!(cur.texts || []).length) { status.text = \"Aucun texte r\u00e9dig\u00e9 pour cette page.\"; return; } goTo(); injectTexts([cur]); };\n  bTxtAll.onClick = function () { injectTexts(items); };\n  bClose.onClick = function () { w.close(); };\n  w.onResizing = w.onResize = function () { this.layout.resize(); };\n  pageList.selection = 0;\n  w.show();\n})();\n";
-const MEP_JSX="// moodbook - conception livre : export des mises en page d'un fichier MEP\n// Installation : Fenêtre > Utilitaires > Scripts, clic droit sur « Utilisateur » > Faire apparaître dans le Finder,\n// copiez ce fichier dans ce dossier. Ouvrez le fichier MEP, puis double-cliquez sur le script dans le panneau Scripts.\n// Le script crée, à côté du fichier, un dossier « <nom du fichier> - export MEP » contenant :\n//   - mep.json : chaque page = une mise en page (blocs photo, blocs texte, formes, superpositions, chaînages, colonnes, styles)\n//   - un aperçu basse définition de chaque page (complet, et sans les blocs pour l'application)\n// Glissez ensuite ce dossier sur le livre voulu dans l'application (onglet Mises en page).\n// Le document n'est pas modifié (les blocs masqués le temps de l'aperçu sont réaffichés).\n#target indesign\n(function () {\n  if (app.documents.length === 0) { alert(\"Ouvrez d'abord le fichier MEP dans InDesign.\"); return; }\n  var doc = app.activeDocument;\n  var docName = String(decodeURI(doc.name)).replace(/\\.indd$/i, \"\");\n  if (!/MEP/i.test(docName) && !confirm(\"« \" + docName + \" » n'a pas « MEP » dans son nom.\\nL'exporter quand même comme fichier de mises en page ?\")) return;\n\n  // ---------- small helpers (ExtendScript has no JSON nor Array.indexOf) ----------\n  function has(a, v) { for (var i = 0; i < a.length; i++) if (a[i] === v) return true; return false; }\n  function r4(n) { return Math.round(n * 10000) / 10000; }\n  function r2(n) { return Math.round(n * 100) / 100; }\n  function J(v) {\n    if (v === null || v === undefined) return \"null\";\n    var t = typeof v;\n    if (t === \"number\") return isFinite(v) ? String(v) : \"null\";\n    if (t === \"boolean\") return v ? \"true\" : \"false\";\n    if (t === \"string\") {\n      var s = \"\\\"\";\n      for (var i = 0; i < v.length; i++) {\n        var c = v.charAt(i), k = v.charCodeAt(i);\n        if (c === \"\\\"\") s += \"\\\\\\\"\"; else if (c === \"\\\\\") s += \"\\\\\\\\\";\n        else if (k === 13) s += \"\\\\r\"; else if (k === 10) s += \"\\\\n\"; else if (k === 9) s += \"\\\\t\";\n        else if (k < 32 || k > 126) { var h = k.toString(16); while (h.length < 4) h = \"0\" + h; s += \"\\\\u\" + h; }\n        else s += c;\n      }\n      return s + \"\\\"\";\n    }\n    if (v instanceof Array) { var a = []; for (var j = 0; j < v.length; j++) a.push(J(v[j])); return \"[\" + a.join(\",\") + \"]\"; }\n    var o = [];\n    for (var key in v) if (v.hasOwnProperty(key) && v[key] !== undefined) o.push(J(key) + \":\" + J(v[key]));\n    return \"{\" + o.join(\",\") + \"}\";\n  }\n  function safe(fn, dflt) { try { var r = fn(); return r === undefined ? dflt : r; } catch (e) { return dflt; } }\n\n  // ---------- where to write ----------\n  var base = safe(function () { return doc.filePath; }, null);\n  if (!base) { base = Folder.selectDialog(\"Ce document n'est pas encore enregistré. Choisissez où créer le dossier d'export\"); if (!base) return; }\n  var out = new Folder(base.fsName + \"/\" + docName + \" - export MEP\");\n  if (!out.exists && !out.create()) { alert(\"Impossible de créer le dossier :\\n\" + out.fsName); return; }\n  var old = out.getFiles(\"*.jpg\"); for (var oi = 0; oi < old.length; oi++) safe(function () { old[oi].remove(); });\n\n  // ---------- which images mark the photo blocks (the fixed placeholder image) ----------\n  var linkCount = {}, linkNames = [];\n  function linkOf(fr) { return safe(function () { var g = fr.allGraphics; return g.length ? String(decodeURI(g[0].itemLink.name)) : \"\"; }, \"\"); }\n  var allFrames = doc.allPageItems;\n  for (var ai = 0; ai < allFrames.length; ai++) {\n    var it0 = allFrames[ai];\n    if (!(it0 instanceof Rectangle || it0 instanceof Polygon || it0 instanceof Oval || it0 instanceof TextFrame)) continue;\n    var ln = linkOf(it0); if (!ln) continue;\n    if (!linkCount[ln]) { linkCount[ln] = 0; linkNames.push(ln); } linkCount[ln]++;\n  }\n  linkNames.sort(function (a, b) { return linkCount[b] - linkCount[a]; });\n  var remembered = safe(function () { return doc.extractLabel(\"cdf-placeholders\"); }, \"\");\n  var placeholders = [];\n  if (linkNames.length) {\n    var dlg = new Window(\"dialog\", \"Images témoin des blocs photo\");\n    dlg.orientation = \"column\"; dlg.alignChildren = [\"fill\", \"top\"]; dlg.margins = 14; dlg.spacing = 8;\n    dlg.add(\"statictext\", undefined, \"Cochez l'image (ou les images) que vous placez dans les blocs photo de vos mises en page. Les autres images restent du décor.\", { multiline: true }).preferredSize = [420, 36];\n    var boxes = [], list = dlg.add(\"panel\"); list.alignChildren = [\"left\", \"top\"]; list.margins = 10;\n    for (var li = 0; li < linkNames.length && li < 20; li++) {\n      var cb = list.add(\"checkbox\", undefined, linkNames[li] + \"  (\" + linkCount[linkNames[li]] + \" bloc\" + (linkCount[linkNames[li]] > 1 ? \"s\" : \"\") + \")\");\n      cb.value = remembered ? has(remembered.split(\"\\n\"), linkNames[li]) : li === 0;\n      boxes.push(cb);\n    }\n    var bg_ = dlg.add(\"group\"); bg_.alignment = [\"right\", \"top\"];\n    bg_.add(\"button\", undefined, \"Annuler\", { name: \"cancel\" }); bg_.add(\"button\", undefined, \"Exporter\", { name: \"ok\" });\n    if (dlg.show() !== 1) return;\n    for (var bi = 0; bi < boxes.length; bi++) if (boxes[bi].value) placeholders.push(linkNames[bi]);\n    safe(function () { doc.insertLabel(\"cdf-placeholders\", placeholders.join(\"\\n\")); });\n  }\n\n  // ---------- measurements: points, spread origin ----------\n  var vp = doc.viewPreferences;\n  var saved = { h: vp.horizontalMeasurementUnits, v: vp.verticalMeasurementUnits, ro: vp.rulerOrigin, zp: doc.zeroPoint };\n  var jp = app.jpegExportPreferences, jSaved = {};\n  var JP_KEYS = [\"exportingSpread\", \"jpegExportRange\", \"pageString\", \"jpegQuality\", \"exportResolution\", \"jpegColorSpace\", \"antiAlias\", \"useDocumentBleeds\", \"simulateOverprint\"];\n  for (var jk = 0; jk < JP_KEYS.length; jk++) jSaved[JP_KEYS[jk]] = safe(function () { return jp[JP_KEYS[jk]]; }, undefined);\n  var hidden = [];\n  var progress = new Window(\"palette\", \"Export MEP\"); progress.margins = 14;\n  var pText = progress.add(\"statictext\", undefined, \"Lecture des pages…\"); pText.preferredSize = [360, 18];\n  var pBar = progress.add(\"progressbar\", undefined, 0, Math.max(1, doc.pages.length * 3)); pBar.preferredSize = [360, 8];\n  progress.show();\n  var mbUid = safe(function () { var m = String(doc.extractLabel(\"mb-doc\")).match(/\"uid\":\"([^\"]+)\"/); return m ? m[1] : \"\"; }, \"\");\n  var result = { app: \"cdf-mep\", v: 1, doc: docName, uid: mbUid, at: new Date().toString(), ph: placeholders, pages: [], stories: {} };\n  var nPh = 0, nTx = 0;\n\n  var JUST = [[\"LEFT_ALIGN\", \"l\"], [\"CENTER_ALIGN\", \"c\"], [\"RIGHT_ALIGN\", \"r\"], [\"LEFT_JUSTIFIED\", \"j\"], [\"CENTER_JUSTIFIED\", \"jc\"], [\"RIGHT_JUSTIFIED\", \"jr\"], [\"FULLY_JUSTIFIED\", \"jf\"], [\"TO_BINDING_SIDE\", \"b\"], [\"AWAY_FROM_BINDING_SIDE\", \"a\"]];\n  function just(v) { for (var i = 0; i < JUST.length; i++) if (safe(function () { return v == Justification[JUST[i][0]]; }, false)) return JUST[i][1]; return \"l\"; }\n  function color(c, tint) {\n    return safe(function () {\n      if (!c) return null;\n      var t = (tint === undefined || tint < 0) ? 100 : tint;\n      if (safe(function () { return c instanceof Tint; }, false)) { t = c.tintValue; c = c.baseColor; }\n      if (!safe(function () { return c instanceof Color; }, false)) return null;                 // None, gradients, mixed inks\n      if (/^(Paper|Papier)$/.test(String(c.name))) return { s: \"r\", v: [255, 255, 255], t: 100 };\n      var sp = c.space == ColorSpace.CMYK ? \"c\" : c.space == ColorSpace.RGB ? \"r\" : c.space == ColorSpace.LAB ? \"l\" : \"c\";\n      var v = c.colorValue, o = []; for (var i = 0; i < v.length; i++) o.push(r2(v[i]));\n      return { s: sp, v: o, t: t };\n    }, null);\n  }\n  function capsOf(p) { return safe(function () { return p.capitalization == Capitalization.ALL_CAPS ? \"all\" : p.capitalization == Capitalization.SMALL_CAPS ? \"small\" : (p.capitalization == Capitalization.CAP_TO_SMALL_CAP ? \"small\" : \"\"); }, \"\"); }\n  // ---------- extras for a faithful rendering on the site ----------\n  // exact fingerprint of a paragraph's text (same function on the site): its InDesign line breaks are reused while it is unchanged\n  function xhash(t) { t = String(t).replace(/\\u2028/g, \"\\n\"); var h = 5381; for (var i = 0; i < t.length; i++) { h = ((h << 5) + h + t.charCodeAt(i)) | 0; } return (h >>> 0).toString(36); }\n  function langOf(p) { return safe(function () { var n = String(p.appliedLanguage.name); return /fran|french/i.test(n) ? \"fr\" : /engl|anglais/i.test(n) ? \"en\" : /germ|deutsch|allem/i.test(n) ? \"de\" : /span|espa/i.test(n) ? \"es\" : /ital/i.test(n) ? \"it\" : /dutch|n[eé]erl/i.test(n) ? \"nl\" : /portu/i.test(n) ? \"pt\" : /no lang|aucune/i.test(n) ? \"zxx\" : \"\"; }, \"\"); }\n  function swjOf(p) { return safe(function () { var v = p.singleWordJustification; return v == SingleWordJustification.LEFT_ALIGN ? \"l\" : v == SingleWordJustification.CENTER_ALIGN ? \"c\" : v == SingleWordJustification.RIGHT_ALIGN ? \"r\" : \"j\"; }, \"j\"); }\n  function lineMap(story) {\n    var out = []; var ps = story.paragraphs;\n    for (var i = 0; i < ps.length && i < 40; i++) {\n      var para = ps[i]; var txt = safe(function () { return String(para.contents); }, \"\").replace(/\\r$/, \"\");\n      var L = []; var ls = safe(function () { return para.lines; }, null); var n = ls ? safe(function () { return ls.length; }, 0) : 0;\n      for (var j = 0; j < n && j < 400; j++) { var c = safe(function () { return String(ls[j].contents); }, \"\"); L.push(c.replace(/\\r$/, \"\").length); }\n      out.push({ x: xhash(txt), L: L });\n    }\n    return out;\n  }\n  var ANCH = [[\"TOP_LEFT_ANCHOR\", \"tl\"], [\"TOP_CENTER_ANCHOR\", \"t\"], [\"TOP_RIGHT_ANCHOR\", \"tr\"], [\"LEFT_CENTER_ANCHOR\", \"l\"], [\"CENTER_ANCHOR\", \"c\"], [\"RIGHT_CENTER_ANCHOR\", \"r\"], [\"BOTTOM_LEFT_ANCHOR\", \"bl\"], [\"BOTTOM_CENTER_ANCHOR\", \"b\"], [\"BOTTOM_RIGHT_ANCHOR\", \"br\"]];\n  function fitOf(it) {\n    return safe(function () {\n      var o = it.frameFittingOptions; var a = \"c\";\n      for (var i = 0; i < ANCH.length; i++) if (safe(function () { return o.fittingAlignment == AnchorPoint[ANCH[i][0]]; }, false)) a = ANCH[i][1];\n      var e = o.fittingOnEmptyFrame; var m = e == EmptyFrameFittingOptions.FILL_PROPORTIONALLY ? \"fill\" : e == EmptyFrameFittingOptions.PROPORTIONALLY ? \"fit\" : e == EmptyFrameFittingOptions.CONTENT_TO_FRAME ? \"frame\" : \"none\";\n      return { a: a, m: m };\n    }, null);\n  }\n  function paraInfo(p) {\n    var sz = safe(function () { return p.pointSize; }, 10), ld = safe(function () { return p.leading; }, null);\n    var isAuto = typeof ld !== \"number\" || safe(function () { return p.leading == Leading.AUTO; }, false) || ld > 5000;\n    if (isAuto) ld = sz * safe(function () { return p.autoLeading; }, 120) / 100;\n    var txt = safe(function () { return String(p.contents); }, \"\");\n    return {\n      st: safe(function () { return String(p.appliedParagraphStyle.name); }, \"\"),\n      ff: safe(function () { return String(p.appliedFont.fontFamily); }, safe(function () { return String(p.appliedFont).split(\"\\t\")[0]; }, \"\")),\n      ps: safe(function () { var v = p.appliedFont.postscriptName; return v ? String(v) : \"\"; }, \"\"),\n      la: isAuto ? r2(safe(function () { return p.autoLeading; }, 120)) : 0,\n      hy: safe(function () { return p.hyphenation; }, true) ? [safe(function () { return p.hyphenateAfterFirst; }, 2), safe(function () { return p.hyphenateBeforeLast; }, 2), safe(function () { return p.hyphenateWordsLongerThan; }, 5)] : 0,\n      lang: langOf(p), swj: swjOf(p), lli: r2(safe(function () { return p.lastLineIndent; }, 0)), bal: safe(function () { return !!p.balanceRaggedLines && String(p.balanceRaggedLines) !== \"NO_BALANCING\"; }, false) ? 1 : 0,\n      fs: safe(function () { return String(p.fontStyle); }, \"Regular\"),\n      sz: r2(sz), ld: r2(ld), al: just(safe(function () { return p.justification; }, null)),\n      col: color(safe(function () { return p.fillColor; }, null), safe(function () { return p.fillTint; }, -1)),\n      caps: capsOf(p), tr: safe(function () { return p.tracking; }, 0),\n      sb: r2(safe(function () { return p.spaceBefore; }, 0)), sa: r2(safe(function () { return p.spaceAfter; }, 0)),\n      fi: r2(safe(function () { return p.firstLineIndent; }, 0)), li: r2(safe(function () { return p.leftIndent; }, 0)), ri: r2(safe(function () { return p.rightIndent; }, 0)),\n      t: txt.replace(/\\r$/, \"\").substr(0, 4000)\n    };\n  }\n  function storyInfo(story) {\n    var ps = story.paragraphs, out_ = [], total = 0;\n    for (var i = 0; i < ps.length && i < 40 && total < 6000; i++) { var pi = paraInfo(ps[i]); total += pi.t.length; out_.push(pi); }\n    return { paras: out_, n: safe(function () { return story.textContainers.length; }, 1), lm: lineMap(story) };\n  }\n  function isOnlyGraphic(tf) {\n    return safe(function () { return tf.parentStory.allGraphics.length > 0 && String(tf.parentStory.contents).replace(/[\\s￼]/g, \"\") === \"\"; }, false);\n  }\n  function shapeOf(it, gb) {\n    if (it instanceof Oval) return { sh: \"ov\" };\n    return safe(function () {\n      if (it.paths.length !== 1) return {};\n      var pts = it.paths[0].entirePath, w = gb[3] - gb[1], h = gb[2] - gb[0], o = [], axis = true;\n      for (var i = 0; i < pts.length; i++) {\n        var p = pts[i]; if (p[0] instanceof Array) p = p[1]; // curved point: [left, anchor, right]\n        var x = (p[0] - gb[1]) / w, y = (p[1] - gb[0]) / h;\n        if (!((Math.abs(x) < .002 || Math.abs(x - 1) < .002) && (Math.abs(y) < .002 || Math.abs(y - 1) < .002))) axis = false;\n        o.push([r4(x), r4(y)]);\n      }\n      return (axis && o.length === 4) ? {} : { sh: \"poly\", pts: o };\n    }, {});\n  }\n  function stroke(it) { return safe(function () { var w = it.strokeWeight; if (!w) return null; var c = color(it.strokeColor, it.strokeTint); return c ? { w: r2(w), c: c } : null; }, null); }\n\n  try {\n    vp.horizontalMeasurementUnits = MeasurementUnits.POINTS; vp.verticalMeasurementUnits = MeasurementUnits.POINTS;\n    vp.rulerOrigin = RulerOrigin.SPREAD_ORIGIN; doc.zeroPoint = [0, 0];\n    var pageIdx = 0, step = 0;\n    for (var si = 0; si < doc.spreads.length; si++) {\n      var spread = doc.spreads[si], pages = spread.pages, pb = [];\n      for (var q = 0; q < pages.length; q++) pb.push(pages[q].bounds);\n      var recs = []; for (var q2 = 0; q2 < pages.length; q2++) recs.push([]);\n      var items = spread.allPageItems, N = items.length;\n      for (var ii = 0; ii < N; ii++) {\n        var it = items[ii];\n        var isTF = it instanceof TextFrame;\n        if (!(isTF || it instanceof Rectangle || it instanceof Polygon || it instanceof Oval)) continue;\n        if (safe(function () { return it.parent instanceof Character; }, false)) continue;            // anchored in a text\n        if (safe(function () { return it.visible === false || it.itemLayer.visible === false; }, false)) continue;\n        var kind = null, link = \"\";\n        if (isTF) kind = isOnlyGraphic(it) ? \"ph\" : \"tx\";\n        else {\n          link = linkOf(it);\n          if (link) kind = has(placeholders, link) ? \"ph\" : null;                                    // other images = decoration\n          else if (safe(function () { return it.contentType == ContentType.GRAPHIC_TYPE; }, false)) kind = \"ph\";\n        }\n        if (!kind) continue;\n        var gb = it.geometricBounds, pi_ = -1;\n        for (var q3 = 0; q3 < pb.length; q3++) if (Math.min(gb[3], pb[q3][3]) - Math.max(gb[1], pb[q3][1]) > 0.5 && Math.min(gb[2], pb[q3][2]) - Math.max(gb[0], pb[q3][0]) > 0.5) { pi_ = q3; break; } // straddling: left page\n        if (pi_ < 0) continue;\n        var P = pb[pi_], W = P[3] - P[1], H = P[2] - P[0];\n        var fr = { id: String(it.id), k: kind, x: r4((gb[1] - P[1]) / W), y: r4((gb[0] - P[0]) / H), w: r4((gb[3] - gb[1]) / W), h: r4((gb[2] - gb[0]) / H), z: N - ii };\n        var rot = safe(function () { return it.rotationAngle; }, 0); if (rot) fr.r = r2(rot);\n        var shp = shapeOf(it, gb); if (shp.sh) { fr.sh = shp.sh; if (shp.pts) fr.pts = shp.pts; }\n        var fill = color(safe(function () { return it.fillColor; }, null), safe(function () { return it.fillTint; }, -1)); if (fill) fr.bg = fill;\n        var sk = stroke(it); if (sk) fr.sk = sk;\n        if (kind === \"tx\") {\n          var story = it.parentStory, sid = String(story.id);\n          if (!result.stories[sid]) result.stories[sid] = storyInfo(story);\n          var tc = story.textContainers, ci = 0; for (var c = 0; c < tc.length; c++) if (tc[c].id === it.id) ci = c;\n          var tp = it.textFramePreferences;\n          fr.st = sid; fr.ci = ci; fr.cols = safe(function () { return tp.textColumnCount; }, 1);\n          fr.gut = r2(safe(function () { return tp.textColumnGutter; }, 12));\n          var ins = safe(function () { return tp.insetSpacing; }, 0); fr.ins = ins instanceof Array ? [r2(ins[0]), r2(ins[1]), r2(ins[2]), r2(ins[3])] : [r2(ins), r2(ins), r2(ins), r2(ins)];\n          fr.vj = safe(function () { var v = tp.verticalJustification; return v == VerticalJustification.CENTER_ALIGN ? \"c\" : v == VerticalJustification.BOTTOM_ALIGN ? \"b\" : v == VerticalJustification.JUSTIFY_ALIGN ? \"j\" : \"t\"; }, \"t\");\n          if (safe(function () { return it.overflows; }, false)) fr.ov = true;\n          if (!fr.r) { var bl = safe(function () { return it.lines.length ? it.lines[0].baseline : null; }, null); if (typeof bl === \"number\") fr.fb = r2(bl - gb[0]); }\n          fr.nl = safe(function () { return it.lines.length; }, 0);\n          nTx++;\n        } else { if (link) fr.ln = link; var ft = fitOf(it); if (ft) fr.fit = ft; nPh++; }\n        recs[pi_].push({ fr: fr, item: it });\n      }\n      for (var q4 = 0; q4 < pages.length; q4++) {\n        var pg = pages[q4], B = pb[q4];\n        // Left / right from the position in the spread (sturdier than page.side): first of two pages = left\n        var side = pages.length >= 2 ? (q4 === 0 ? \"l\" : \"r\") : safe(function () { return pg.side == PageSideOptions.LEFT_HAND ? \"l\" : \"r\"; }, \"r\");\n        var frs = []; for (var f = 0; f < recs[q4].length; f++) frs.push(recs[q4][f].fr);\n        pageIdx++; pText.text = \"Page \" + pg.name + \" (\" + pageIdx + \"/\" + doc.pages.length + \")\"; pBar.value = ++step;\n        if (!frs.length) continue;\n        var num = String(pg.documentOffset + 1); while (num.length < 3) num = \"0\" + num;\n        result.pages.push({ pid: String(pg.id), name: String(pg.name), off: pg.documentOffset, sp: si, side: side, w: r2(B[3] - B[1]), h: r2(B[2] - B[0]), img: \"p\" + num + \".jpg\", bg: \"p\" + num + \"-fond.jpg\", frames: frs, _recs: recs[q4] });\n      }\n    }\n\n    // ---------- low resolution previews: full page, then without the blocks ----------\n    jp.exportingSpread = false; jp.jpegExportRange = ExportRangeOrAllPages.EXPORT_RANGE;\n    safe(function () { jp.jpegQuality = JPEGOptionsQuality.MEDIUM; }); safe(function () { jp.exportResolution = 60; });\n    safe(function () { jp.jpegColorSpace = JpegColorSpaceEnum.RGB; }); safe(function () { jp.antiAlias = true; }); safe(function () { jp.useDocumentBleeds = false; });\n    app.scriptPreferences.enableRedraw = false;\n    for (var e1 = 0; e1 < result.pages.length; e1++) {\n      var rp = result.pages[e1];\n      pText.text = \"Aperçu de la page \" + rp.name; pBar.value = ++step;\n      jp.pageString = \"+\" + (rp.off + 1);\n      doc.exportFile(ExportFormat.JPG, new File(out.fsName + \"/\" + rp.img), false);\n      var rs = rp._recs;\n      for (var h = 0; h < rs.length; h++) { var item = rs[h].item; if (safe(function () { return item.visible; }, false)) { item.visible = false; hidden.push(item); } }\n      pText.text = \"Fond de la page \" + rp.name; pBar.value = ++step;\n      doc.exportFile(ExportFormat.JPG, new File(out.fsName + \"/\" + rp.bg), false);\n      while (hidden.length) { var hi = hidden.pop(); safe(function () { hi.visible = true; }); }\n      delete rp._recs;\n    }\n  } catch (err) {\n    progress.close();\n    alert(\"L'export s'est arrêté : \" + err.message + (err.line ? \" (ligne \" + err.line + \")\" : \"\"));\n    return;\n  } finally {\n    while (hidden.length) { var hx = hidden.pop(); safe(function () { hx.visible = true; }); }\n    safe(function () { vp.horizontalMeasurementUnits = saved.h; vp.verticalMeasurementUnits = saved.v; vp.rulerOrigin = saved.ro; doc.zeroPoint = saved.zp; });\n    for (var jk2 = 0; jk2 < JP_KEYS.length; jk2++) if (jSaved[JP_KEYS[jk2]] !== undefined) safe(function () { jp[JP_KEYS[jk2]] = jSaved[JP_KEYS[jk2]]; });\n    app.scriptPreferences.enableRedraw = true;\n  }\n  progress.close();\n  var jf = new File(out.fsName + \"/mep.json\"); jf.encoding = \"UTF-8\";\n  if (!jf.open(\"w\")) { alert(\"Impossible d'écrire \" + jf.fsName); return; }\n  jf.write(J(result)); jf.close();\n  if (confirm(\"Export terminé : \" + result.pages.length + \" mises en page (\" + nPh + \" blocs photo, \" + nTx + \" blocs texte).\\n\\nDossier :\\n\" + out.fsName + \"\\n\\nGlissez ce dossier sur le livre dans l'application (onglet Mises en page).\\nOuvrir le dossier maintenant ?\")) out.execute();\n})();\n";
 async function offerFile(filename,data,fallbackText,fallbackName){
   if(!downloads){try{const blob=data instanceof Blob?data:new Blob([data],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return}catch(e){}}
   if(downloads){try{await downloads.save({filename,data});return}catch(e){const c=e&&e.code;if(c==='declined')return;if(!['unavailable','not_granted','capability_disabled','capability_removed'].includes(c)){toast("Le fichier n'a pas pu être proposé.");return}}}
   showModal(`<h3>Téléchargement indisponible ici</h3><p class="muted small">Copiez le texte ci-dessous et enregistrez-le dans un fichier nommé <b>${esc(fallbackName||filename)}</b>.</p><textarea readonly id="fallback-text">${esc(fallbackText||'')}</textarea><div class="row"><button class="btn primary" data-act="copy-fallback">Copier</button><button class="btn" data-act="close-overlay">Fermer</button></div>`);
 }
 function showModal(html,cls){document.getElementById('overlay').innerHTML=`<div class="overlay" data-act="overlay-bg"><div class="modal ${cls||''}" role="dialog" aria-modal="true">${html}</div></div>`}
-function closeOverlay(){view.mepSettings=false;view.fonts=null;view.fid=null;view.share=null;view.files=null;view.accounts=null;view.myPass=null;view.profile=null;document.getElementById('overlay').innerHTML='';if(lightbox&&lightbox.url)URL.revokeObjectURL(lightbox.url);lightbox=null}
+function closeOverlay(){view.mepSettings=false;view.fonts=null;view.share=null;view.files=null;view.accounts=null;view.myPass=null;view.profile=null;document.getElementById('overlay').innerHTML='';if(lightbox&&lightbox.url)URL.revokeObjectURL(lightbox.url);lightbox=null}
 
 /* ================= photo library (EXIF) ================= */
 function parseTiff(v,t){
@@ -691,7 +669,7 @@ async function loadFolderFiles(b,fid,files){
   let i=0;const worker=async()=>{while(i<fresh.length){const it=fresh[i++];if(/\.(jpe?g|tiff?|dng|cr2|nef|arw|orf|rw2)$/i.test(it.name)){const r=await readExif(it.file);if(r){if(r.date){it.date=r.date;it.dateSrc='exif'}if(r.orient)it.orient=r.orient;if(r.thumbBlob)it.thumbBlob=r.thumbBlob}}
     lib.loading.done++;if(lib.loading.done%60===0)updateLoading()}};
   await Promise.all(Array.from({length:6},worker));
-  lib.loading=null;if(inCreation(b)){applyCreation(b);baseline(b)}const ex=fresh.filter(x=>x.dateSrc==='exif').length;setTimeout(()=>toast(`« ${fo.name} » : ${fresh.length} photos, ${ex} avec date de prise de vue`),50);render();
+  lib.loading=null;if(inCreation(b)){for(const arr of Object.values(b.assign||{}))for(const a of arr)a.p=crLocalPath(a.p)}const ex=fresh.filter(x=>x.dateSrc==='exif').length;setTimeout(()=>toast(`« ${fo.name} » : ${fresh.length} photos, ${ex} avec date de prise de vue`),50);render();
 }
 // Registers a folder for the book: mode 'add' (new or same-name folder) or 'replace' an existing one
 function registerFolder(b,name,mode,fid){
@@ -792,9 +770,6 @@ function render(){
     if(el&&view._rScrolled!==k){view._rScrolled=k;const top=el.getBoundingClientRect().top-headerH()-8;if(Math.abs(top)>4)window.scrollTo({top:Math.max(0,window.scrollY+top)})}}
   else view._rScrolled=null;
   if(view.route==='livre'&&view.tab==='redac'&&view.rfocus)fxBind();else{view.fxKeep=null;document.documentElement.classList.remove('fx-lock')}
-  crPresence();{const bb=view.route==='livre'?books.get(view.id):null;let want=bb&&inCreation(bb)&&view.tab==='redac'&&view.rsel?'s'+String(view.rsel).split('#')[1]:null;
-    // a block with no live content online (not yet sent by InDesign, or cancelled) is not locked: InDesign must be able to send it
-    if(want){const rw=crOf(bb)&&crOf(bb).rows.get(want);if(!rw||rw.deleted)want=null}if(want!==CR.lockBid){if(want)crLock(bb,want);else crUnlock(bb||books.get(CR.lockBook))}CR.lockBook=bb&&bb.id}
   if(view.mepSettings){if(view.route==='livre'&&view.tab==='layouts'&&view._mepSet){const sc=document.querySelector('#overlay .modal')?.scrollTop;showModal(view._mepSet,'wide mepset');const md=document.querySelector('#overlay .modal');if(md&&sc)md.scrollTop=sc}else closeOverlay()}
   if(view.edit){const t=document.getElementById('pe-text');if(t&&document.activeElement!==t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}}
 }
@@ -810,7 +785,7 @@ function renderNav(b){
   const ver=IS_ADMIN()?`<div class="menu-sep"></div><div class="menu-y">Version</div><div class="menu-acc"><span class="mono small">v ${esc(fmtBuild(MB_VERSION))}</span></div><button class="mitem" data-act="load-latest">Charger la dernière version</button>`:'';
   return {links:`<a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${dd}`,burger:`
     <span class="burger"><button class="icon-btn" data-act="menu" aria-expanded="${!!view.menu}" aria-label="Menu" title="Menu"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-    ${view.menu?`<div class="menu panel"><div class="m-only"><a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${years.map(y=>`<div class="menu-y">Livres ${y||'sans année'}</div>${all.filter(x=>(+x.year||0)===y).sort((a,z)=>(a.order??999)-(z.order??999)||a.title.localeCompare(z.title)).map(x=>`<a href="#livre-${esc(x.id)}" ${b&&x.id===b.id?'aria-current="page"':''}>${esc(x.title)}</a>`).join('')}`).join('')}<div class="menu-sep"></div></div>${acc}${ver}<div class="menu-sep"></div><div class="menu-y">InDesign</div>${cloudOn()?`<button class="mitem" data-act="pj-files">Fichiers InDesign des projets</button>`:''}<a href="indesign/moodbook.ccx" download>Télécharger le panneau InDesign</a><div class="menu-sep"></div><div class="menu-y">Sauvegarde</div><button class="mitem" data-act="backup">Sauvegarder dans un fichier (.json)</button><button class="mitem" data-act="restore">Restaurer une sauvegarde…</button>${cloudConfigured()&&CLOUD.user?`<div class="menu-sep"></div><button class="mitem" data-act="cloud-out">Se déconnecter</button>`:''}</div>`:''}</span>`};
+    ${view.menu?`<div class="menu panel"><div class="m-only"><a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${years.map(y=>`<div class="menu-y">Livres ${y||'sans année'}</div>${all.filter(x=>(+x.year||0)===y).sort((a,z)=>(a.order??999)-(z.order??999)||a.title.localeCompare(z.title)).map(x=>`<a href="#livre-${esc(x.id)}" ${b&&x.id===b.id?'aria-current="page"':''}>${esc(x.title)}</a>`).join('')}`).join('')}<div class="menu-sep"></div></div>${acc}${ver}<div class="menu-sep"></div><div class="menu-y">Sauvegarde</div><button class="mitem" data-act="backup">Sauvegarder dans un fichier (.json)</button><button class="mitem" data-act="restore">Restaurer une sauvegarde…</button>${cloudConfigured()&&CLOUD.user?`<div class="menu-sep"></div><button class="mitem" data-act="cloud-out">Se déconnecter</button>`:''}</div>`:''}</span>`};
 }
 const headerH=()=>(document.querySelector('.top')?.offsetHeight||52);
 // Brings a full-height view (Visuel, Rédaction) right under the sticky section tabs
@@ -864,8 +839,7 @@ function renderProgress(){
     }
   }
   return renderCloudBox()+`<div class="head"><div><div class="eyebrow">Tous les projets</div><h1>Tableau de bord</h1></div>
-    <div class="row">${cloudOn()?`<button class="btn" data-act="pj-files">Fichiers InDesign${pjFixCount()?` <span class="pill bad">${pjFixCount()}</span>`:''}</button>`:''}<button class="btn primary" data-act="show-new">+ Nouveau livre</button></div></div>
-    ${pjFixCount()?`<div class="warnbar">${pjFixCount()} projet${pjFixCount()>1?'s':''} en création sans fichier livre relié : synchronisation corrective recommandée.<button class="btn sm" data-act="pj-files">Voir les projets</button></div>`:''}
+    <div class="row"><button class="btn primary" data-act="show-new">+ Nouveau livre</button></div></div>
     ${newForm}
     <div class="kpis">
       <div class="panel kpi"><span class="eyebrow">Livres</span><b class="mono">${list.length}</b></div>
@@ -889,18 +863,17 @@ function renderBook(b){
   const alertList=[m.over.length?`${m.over.length} mise${m.over.length>1?'s':''} en page utilisée${m.over.length>1?'s':''} plus de ${b.maxReuse} fois`:'',m.short.length?`${m.short.length} événement${m.short.length>1?'s':''} sans assez de places photo`:''].filter(Boolean);
   const head=`<header class="bookhead2">
       <div class="bh-main">
-        <span class="eyebrow">Livre${isShared(b)?' · <span class="shared-tag">partagé avec vous</span>':''}${inCreation(b)?' · <span class="cr-tag">en création</span>':''}</span>
+        <span class="eyebrow">Livre${isShared(b)?' · <span class="shared-tag">partagé avec vous</span>':''}${isClosed(b)?' · <span class="cr-tag">conception clôturée</span>':''}</span>
         <input class="titleinput" id="bk-title" data-act="title" value="${esc(b.title)}" aria-label="Titre du livre">
         <div class="bh-specs">
           <label class="spec">Année<input class="mini mono" type="number" id="bk-year" data-act="year" value="${b.year}" aria-label="Année"></label>
-          <label class="spec">Pages<input class="mini mono" type="number" min="4" step="4" id="bk-pages" data-act="pages" value="${b.pageCount}" aria-label="Nombre de pages"></label>
+          <label class="spec">Pages<input class="mini mono" type="number" min="4" step="4" id="bk-pages" data-act="pages" value="${b.pageCount}" aria-label="Nombre de pages" ${isClosed(b)?'disabled title="Conception clôturée : rouvrez-la pour changer le nombre de pages"':''}></label>
           <span class="spec ro">Planches<b class="mono">${m.sp.length}</b></span>
         </div>
-        ${pjChips(b)?`<div class="bh-files">${pjChips(b)}</div>`:''}
       </div>
       <div class="bh-act">
-        <div class="row" style="gap:6px;justify-content:flex-end">${inCreation(b)?'<span class="sync-chip" title="Les photos et les textes se synchronisent avec le panneau moodbook d\'InDesign">⇄ Synchronisé avec InDesign</span>':''}<button class="btn ${inCreation(b)?'':'primary'}" data-act="export-indd" ${m.placed||m.texts?'':'disabled'} title="${m.placed||m.texts?'Script InDesign : photos placées et textes rédigés':'Placez des photos ou rédigez des textes pour activer l\'export'}">Export InDesign</button><button class="btn" data-act="export-csv" ${m.placed?'':'disabled'}>CSV</button></div>
-        <div class="row" style="gap:6px;justify-content:flex-end">${b.pl.length?(()=>{const mf=bookMissing(b).length;return `<button class="btn ghost sm ${mf?'warn':''}" data-act="fonts" title="Polices utilisées par le livre, et ajout des polices manquantes">${mf?`⚠ ${mf} police${mf>1?'s':''} manquante${mf>1?'s':''}`:'Polices'}</button><button class="btn ghost sm" data-act="fidelity" title="Compare la composition des textes par le navigateur avec celle d'InDesign">Fidélité</button>`})():''}${IS_ADMIN()&&inCreation(b)?`<button class="btn ghost sm" data-act="diag" title="Télécharge les données de création de ce livre (structure, blocs, aperçus) pour le débogage">Diagnostic</button>`:''}${cloudOn()&&!isShared(b)?`<button class="btn ghost sm" data-act="share">Partager</button>`:''}${isShared(b)?'':`<button class="btn ghost sm danger ${view.armed==='book'?'armed':''}" data-act="del-book">${view.armed==='book'?'Confirmer la suppression':'Supprimer le livre'}</button>`}</div>
+        <div class="row" style="gap:6px;justify-content:flex-end"><button class="btn" data-act="export-csv" ${m.placed?'':'disabled'}>CSV</button></div>
+        <div class="row" style="gap:6px;justify-content:flex-end">${b.pl.length?(()=>{const mf=bookMissing(b).length;return `<button class="btn ghost sm ${mf?'warn':''}" data-act="fonts" title="Polices utilisées par le livre, et ajout des polices manquantes">${mf?`⚠ ${mf} police${mf>1?'s':''} manquante${mf>1?'s':''}`:'Polices'}</button>`})():''}${cloudOn()&&!isShared(b)?`<button class="btn ghost sm" data-act="share">Partager</button>`:''}${isShared(b)?'':`<button class="btn ghost sm danger ${view.armed==='book'?'armed':''}" data-act="del-book">${view.armed==='book'?'Confirmer la suppression':'Supprimer le livre'}</button>`}</div>
       </div>
     </header>
     <div id="presence-slot" class="presence">${inCreation(b)?presenceHtml():''}</div>
@@ -914,14 +887,14 @@ function renderBook(b){
     </div>`;
   const lo=Math.floor(b.pageCount/4)*4,hi=lo+4;
   const warn=b.pageCount%4?`<div class="warnbar">${b.pageCount} pages n'est pas un multiple de 4.${lo?`<button class="btn sm" data-act="setpages" data-n="${lo}">Passer à ${lo} pages</button>`:''}<button class="btn sm" data-act="setpages" data-n="${hi}">Passer à ${hi} pages</button></div>`:'';
-  const curTab=view.tab==='cdf'?(view.cdfMode==='photos'?'visuel':'cdf'):view.tab;const CRM0=inCreation(b);
+  const curTab=view.tab==='cdf'?(view.cdfMode==='photos'?'visuel':'cdf'):view.tab;const CRM0=isClosed(b);
   const tb=(id,tab,mode,label,count)=>`<button role="tab" aria-selected="${curTab===id}" data-act="tab" data-tab="${tab}" ${mode?`data-mode="${mode}"`:''}>${label}${count!==''&&count!=null?`<span class="count">${count}</span>`:''}</button>`;
   const tabs=`<nav class="tabs2" aria-label="Sections du livre">
-      <div class="tgrp ${CRM0?'done':''}"><span class="tgl"><span class="tgn">${CRM0?'✓':'1'}</span>Conception<span class="tgd">${CRM0?'terminée':'structure du livre'}</span></span><div class="tabs" role="tablist">${tb('layouts','layouts','','Mises en page',m.nLay)}${tb('cdf','cdf','plan','Chemin de fer',m.sp.length+' pl.')}</div></div>
-      <div class="tgrp"><span class="tgl"><span class="tgn">2</span>Création<span class="tgd">${CRM0?'synchronisée avec InDesign':'photos et textes'}</span></span><div class="tabs" role="tablist">${tb('visuel','cdf','photos','Visuel',m.placed?m.placed+' ph.':'')}${tb('redac','redac','','Rédaction',m.texts||'')}${tb('notes','notes','','Notes',pjTodos(b).filter(t=>!t.done).length||'')}${(IS_ADMIN()||!cloudOn())&&b.pageCount?`<button class="at-open" data-act="atelier" title="Nouvel éditeur de pages, à l'essai : déplacer, redimensionner, cadrer, échanger">Atelier<span>essai</span></button>`:''}</div></div>${view.tab==='redac'&&b.pl.length?`<button class="fx-sw" data-act="r-focus" aria-pressed="${!!view.rfocus}" title="Relire tout le livre d'un seul défilement"><span class="sw"><i></i></span>Focus</button>`:''}</nav>`;
-  let body='';const CRM=inCreation(b);
-  if(CRM&&(view.tab==='layouts'||(view.tab==='cdf'&&view.cdfMode!=='photos'))){const c=crOf(b);
-    body=`<div class="panel emptystate"><h2>${I_LOCK} Conception terminée</h2><p class="muted">Ce livre est en création depuis le document InDesign « ${esc(c.data.doc||'')} »${c.data.at?' ('+esc(fmtVer(c.data.at))+')':''} : ses pages, ses blocs photo et ses blocs texte viennent maintenant du document, et se synchronisent avec InDesign.</p><div class="row" style="justify-content:center"><button class="btn primary" data-act="tab" data-tab="cdf" data-mode="photos">Aller au Visuel</button><button class="btn" data-act="tab" data-tab="redac">Aller à la Rédaction</button></div></div>`}
+      <div class="tgrp ${CRM0?'done':''}"><span class="tgl"><span class="tgn">${CRM0?'✓':'1'}</span>Conception<span class="tgd">${CRM0?'clôturée':'structure du livre'}</span></span><div class="tabs" role="tablist">${tb('layouts','layouts','','Mises en page',m.nLay)}${tb('cdf','cdf','plan','Chemin de fer',m.sp.length+' pl.')}${CRM0||isShared(b)&&false?'':`<button class="at-open" data-act="cl-close" title="Fige le chemin de fer : événements, nombre de pages et ordre. Les mises en page restent modifiables en Création.">Clôturer</button>`}</div></div>
+      <div class="tgrp"><span class="tgl"><span class="tgn">2</span>Création<span class="tgd">photos et textes</span></span><div class="tabs" role="tablist">${tb('visuel','cdf','photos','Visuel',m.placed?m.placed+' ph.':'')}${tb('redac','redac','','Rédaction',m.texts||'')}${tb('notes','notes','','Notes',pjTodos(b).filter(t=>!t.done).length||'')}${(IS_ADMIN()||!cloudOn())&&b.pageCount?`<button class="at-open" data-act="atelier" title="Nouvel éditeur de pages, à l'essai : déplacer, redimensionner, cadrer, échanger">Atelier<span>essai</span></button>`:''}</div></div>${view.tab==='redac'&&b.pl.length?`<button class="fx-sw" data-act="r-focus" aria-pressed="${!!view.rfocus}" title="Relire tout le livre d'un seul défilement"><span class="sw"><i></i></span>Focus</button>`:''}</nav>`;
+  let body='';const CRM=isClosed(b);
+  if(CRM&&(view.tab==='layouts'||(view.tab==='cdf'&&view.cdfMode!=='photos'))){const c=b.closed||{};
+    body=`<div class="panel emptystate"><h2>${I_LOCK} Conception clôturée</h2><p class="muted">Le chemin de fer de ce livre est figé${c.at?' depuis le '+esc(fmtVer(c.at)):''}${c.by?' par '+esc(c.by):''} : événements, nombre de pages et ordre des planches. La mise en page d'une page se change toujours en Création, dans l'Atelier.</p><div class="row" style="justify-content:center"><button class="btn primary" data-act="tab" data-tab="cdf" data-mode="photos">Aller au Visuel</button><button class="btn" data-act="tab" data-tab="redac">Aller à la Rédaction</button><button class="btn ghost ${view.armed==='reopen'?'armed':''}" data-act="cl-open">${view.armed==='reopen'?'Confirmer : rouvrir la conception':'Rouvrir la conception'}</button></div></div>`}
   else if(view.tab==='cdf')body=view.cdfMode==='photos'?renderPhotos(b,m,ev):renderCdf(b,m,ev);
   else if(view.tab==='redac')body=renderRedac(b,m,ev);else if(view.tab==='notes')body=renderNotes(b);else body=renderPageLayouts(b,m,ev);
   return head+warn+tabs+body;
@@ -1222,7 +1195,7 @@ function renderLayouts(b,m,ev){
   return calc+actions+(b.layouts.length||tray.items.length?`<div class="layzone ${tray.items.length?'with-tray':''}">${trayHtml}${grid}</div>`:`<div class="panel emptystate"><h2>Aucune mise en page</h2><p class="muted">Importez le dossier où sont rangées vos mises en page, puis attribuez à chacune son image de gauche et de droite.</p><button class="btn primary" data-act="pick-laydir">${I_FOLDER} Importer le dossier des mises en page</button></div>`);
 }
 
-/* ================= page layouts: each page of a MEP file exported from InDesign ================= */
+/* ================= page layouts ================= */
 const usesPL=b=>b.pl.length>0||!b.layouts.length;
 function plById(b){const m={};b.pl.forEach(l=>m[l.id]=l);return m}
 function plUsage(b){const u={};for(let p=1;p<=b.pageCount;p++){const id=b.pageLay[p];if(id)(u[id]=u[id]||[]).push(p)}return u}
@@ -1234,7 +1207,7 @@ const pct=v=>(+v*100).toFixed(3)+'%';
 const cq=(pt,W)=>`${(pt/W*100).toFixed(4)}cqw`;
 function frStyle(f){let s=`left:${pct(f.x)};top:${pct(f.y)};width:${pct(f.w)};height:${pct(f.h)};z-index:${f.z||1};`;
   if(f.sh==='poly'&&f.pts&&f.pts.length>2)s+=`clip-path:polygon(${f.pts.map(([x,y])=>pct(x)+' '+pct(y)).join(',')});`;
-  // how a photo sits in its block, as set in InDesign (« Options d'ajustement du bloc »): fill, fit or stretch, from which anchor
+  // how a photo sits in its block: fill, fit or stretch, from which anchor
   if(f.fit)s+=`--ofit:${f.fit.m==='fit'?'contain':f.fit.m==='frame'?'fill':'cover'};--opos:${FIT_POS[f.fit.a]||'50% 50%'};`;
   return s}
 const FIT_POS={tl:'0% 0%',t:'50% 0%',tr:'100% 0%',l:'0% 50%',c:'50% 50%',r:'100% 50%',bl:'0% 100%',b:'50% 100%',br:'100% 100%'};
@@ -1243,11 +1216,11 @@ function labRgb(L,a,bb){let y=(L+16)/116,x=a/500+y,z=y-bb/200;const f=t=>t**3>0.
 function cssColor(c){if(!c||!c.v)return '';let rgb;const v=c.v;
   if(c.s==='r')rgb=v.slice(0,3);else if(c.s==='l')rgb=labRgb(v[0],v[1],v[2]);else{const [C,M,Y,K]=v.map(x=>(x||0)/100);rgb=[255*(1-C)*(1-K),255*(1-M)*(1-K),255*(1-Y)*(1-K)]}
   const t=(c.t==null||c.t<0?100:c.t)/100;return `rgb(${rgb.map(x=>Math.round(255-(255-x)*t)).join(',')})`}
-// Création: the page preview already shows this block as InDesign has it (same image, with its crop, stroke, effects)
+// Imported pages: the page preview already shows this block (same image, with its crop, stroke, effects)
 // (a copy converted by the panel, « nom_converted.jpg », counts as the same photo)
 const pvName=n=>String(n||'').toLowerCase().replace(/\.[^.\/]+$/,'').replace(/(_converted| \(moodbook\))$/,'');
 const pvKeeps=(l,f,e)=>!!(l&&l.cr&&l.pf&&e&&(f.id in l.pf)&&l.pf[f.id]&&pvName(baseName(String(e.a.p||'').replace(/^abs:/,'')))===pvName(l.pf[f.id]));
-// Small preview of a page layout (image exported by InDesign), with the blocks outlined if asked
+// Small preview of a page layout, with the blocks outlined if asked
 function plThumb(l,lines){if(!l)return '';const src=imgSrc(l.img);
   return `<div class="plv" style="aspect-ratio:${l.w}/${l.h}">${src?`<img class="plv-bg" src="${esc(src)}" alt="" loading="lazy">`:''}${lines?l.frames.map(f=>f.k==='ph'?`<div class="fr lin ph" style="${frStyle(f)}">${f.o+1}</div>`:`<div class="fr lin tx" style="${frStyle(f)}">${f.cols>1?f.cols+' col.':'T'}</div>`).join(''):''}</div>`}
 // Which photo is in which block: only the photos put in a block (by hand or with the page button); the others wait « à placer »
@@ -1265,7 +1238,7 @@ function plBlocks(l,F,key,side){
   return `<div class="plv" style="aspect-ratio:${l.w}/${l.h};--hw:${(l.h/l.w).toFixed(4)}">${src?`<img class="plv-bg" src="${esc(src)}" alt="">`:''}${F.frs.map((f,j)=>{const e=F.map.get(f.id);const it=e&&lib.byPath.get(e.a.p);
     const lk=crr&&lockedByOther(crr.rows.get(f.id));
     if(lk)return `<div class="fr ph locked ${f.sh==='ov'?'ov':''}" style="${frStyle(f)}" title="En cours de modification par ${esc(lockWho(crr.rows.get(f.id)))}">${e&&it&&(it.big||it.thumb)?blockImg(it):''}<span class="lk">${I_LOCK}</span></div>`;
-    if(crr&&e&&(!it||pvKeeps(l,f,e)))return `<div class="fr ph cr-keep" data-drop="blk" data-key="${key}" data-side="${side}" data-f="${esc(f.id)}" style="${frStyle(f)}" title="${esc(baseName(e.a.p))} (photo placée dans InDesign) · déposez une photo pour la remplacer"></div>`;
+    if(crr&&e&&(!it||pvKeeps(l,f,e)))return `<div class="fr ph cr-keep" data-drop="blk" data-key="${key}" data-side="${side}" data-f="${esc(f.id)}" style="${frStyle(f)}" title="${esc(baseName(e.a.p))} (photo du document d'origine) · déposez une photo pour la remplacer"></div>`;
     return `<div class="fr ph ${f.sh==='ov'?'ov':''} ${e?'full':''} ${crr&&!e?'cr-empty':''}" data-drop="blk" data-key="${key}" data-side="${side}" data-f="${esc(f.id)}" style="${frStyle(f)}" ${e?`draggable="true" data-drag="assigned" data-key="${key}" data-idx="${e.i}" ${it?`data-tid="${it.id}"`:''} title="${esc(e.a.p)} · glisser dans un autre bloc pour échanger"`:`title="Bloc ${j+1} : déposez une photo"`}>${e?(it&&(it.big||it.thumb)?blockImg(it):`<span class="nm">${esc(baseName(e.a.p))}</span>`)+`<button class="x" data-act="unassign" data-key="${key}" data-idx="${e.i}" aria-label="Retirer">×</button>`:j+1}</div>`}).join('')}</div>`;
 }
 function plPicker(b,page){
@@ -1309,7 +1282,6 @@ function autoAssignPL(b){
     prev=null}
   return n;
 }
-const MEP_SCRIPT_NAME='Export MEP - moodbook.jsx';
 function renderPageLayouts(b,m,ev){
   const max=b.maxReuse,u=plUsage(b);const needed=b.pageCount?Math.ceil(b.pageCount/max):0;
   let free=0;for(let p=1;p<=b.pageCount;p++)if(!b.pageLay[p])free++;
@@ -1317,14 +1289,12 @@ function renderPageLayouts(b,m,ev){
   const calc=`<div class="panel calc">
       <span class="big"><span class="mono">${b.pageCount}</span> pages → <em>${needed} mises en page minimum</em></span>
       <label class="small muted row" style="gap:6px">Réutilisation max d'une mise en page <input class="f mono" style="width:60px;padding:3px 6px" type="number" min="1" id="bk-max" data-act="maxreuse" value="${b.maxReuse}"></label>
-      <span class="small muted">Importées : <b class="mono">${live.length}</b>${live.length&&live.length<needed?` (il en manque <b class="mono" style="color:var(--bad)">${needed-live.length}</b>)`:''} · ${free} page${free>1?'s':''} sans mise en page${over.length?` · <span class="pill bad">${over.map(l=>esc(l.name)).join(', ')} &gt; ${max}×</span>`:''}</span></div>`;
+      <span class="small muted">Disponibles : <b class="mono">${live.length}</b>${live.length&&live.length<needed?` (il en manque <b class="mono" style="color:var(--bad)">${needed-live.length}</b>)`:''} · ${free} page${free>1?'s':''} sans mise en page${over.length?` · <span class="pill bad">${over.map(l=>esc(l.name)).join(', ')} &gt; ${max}×</span>`:''}</span></div>`;
   const actions=`<div class="lay-actions">
-      <button class="btn primary" data-act="mep-pick">${I_FOLDER} Importer un export MEP</button>
-      <button class="btn" data-act="mep-script" title="Script InDesign qui exporte les blocs et les aperçus d'un fichier MEP">Script d'export InDesign</button>
       <button class="btn" data-act="auto" ${!live.length||!free?'disabled':''}>Remplir les ${free} pages libres</button>
       <button class="btn ${view.armed==='redistribute'?'armed':''}" data-act="redistribute" ${live.length?'':'disabled'}>${view.armed==='redistribute'?'Confirmer : tout redistribuer':'Tout redistribuer'}</button>
       <label class="check"><input type="checkbox" id="pl-lines" data-act="pl-lines" ${view.plLines?'checked':''}> Afficher les blocs</label>
-      <span class="small muted" style="flex-basis:100%">Les planches du fichier MEP sont gardées telles quelles : la répartition pose la gauche et la droite ensemble. Vous pouvez ensuite changer une page seule dans le plan (chaque page reste limitée à ${max} utilisations). La répartition ignore les mises en page verrouillées ${I_LOCK} et les planches verrouillées.</span></div>`;
+      <span class="small muted" style="flex-basis:100%">Les planches enregistrées ensemble sont gardées telles quelles : la répartition pose la gauche et la droite ensemble. Vous pouvez ensuite changer une page seule dans le plan (chaque page reste limitée à ${max} utilisations). La répartition ignore les mises en page verrouillées ${I_LOCK} et les planches verrouillées.</span></div>`;
   const srcs=[...new Set(b.pl.map(l=>l.src))];
   const col=l=>{const used=u[l.id]||[];const n=used.length;const tx=l.frames.filter(f=>f.k==='tx');const cols=Math.max(1,...tx.map(f=>f.cols||1));const chained=Object.values(l.stories||{}).some(s=>s.n>1);
     return `<div class="plc-col ${n>max?'over':''} ${l.locked?'locked':''} ${l.gone?'gone':''}">
@@ -1342,53 +1312,13 @@ function renderPageLayouts(b,m,ev){
   const groups=srcs.map(src=>{const ls=b.pl.filter(l=>l.src===src);const pairs=plPairs(b,src,true);const info=(b.mepSrc||{})[src];
     return `<section class="mepgrp"><div class="mepgrp-h"><h3>${esc(src)}</h3><button class="icon-btn" data-act="mep-settings" title="Réglages et import des mises en page" aria-label="Réglages des mises en page">${I_GEAR}</button><span class="small muted">${pairs.length} planche${pairs.length>1?'s':''} · ${ls.length} page${ls.length>1?'s':''}${info&&info.at?' · importé le '+esc(fmtVer(info.at)):''}</span><span style="flex:1"></span><button class="btn ghost sm danger ${view.armed==='src:'+src?'armed':''}" data-act="mep-src-del" data-src="${esc(src)}">${view.armed==='src:'+src?'Confirmer : retirer ce fichier':'Retirer ce fichier'}</button></div>
       <div class="plcs">${pairs.map(pcard).join('')}</div></section>`}).join('');
-  const drop=`<div class="mepdrop" data-drop="mepdir">Glissez ici le dossier « … - export MEP » créé par le script InDesign. Un nouvel export du même fichier met à jour ses mises en page sans toucher aux pages où elles sont posées.</div>`;
-  const empty=`<div class="panel emptystate" data-drop="mepdir"><h2>Importer les mises en page du fichier MEP</h2>
-      <ol class="steps"><li><span>Téléchargez le <b>script d'export</b> et copiez-le dans InDesign (Fenêtre &gt; Utilitaires &gt; Scripts, clic droit sur « Utilisateur » &gt; Faire apparaître dans le Finder).</span></li>
-      <li><span>Ouvrez votre fichier MEP et double-cliquez sur le script : cochez l'image témoin de vos blocs photo. Il crée un dossier « … - export MEP » à côté du fichier.</span></li>
-      <li><span>Glissez ce dossier ici (ou « Importer un export MEP »). Chaque page devient une mise en page de ce livre uniquement.</span></li></ol>
-      <div class="row" style="justify-content:center"><button class="btn" data-act="mep-script">Télécharger le script d'export</button><button class="btn primary" data-act="mep-pick">${I_FOLDER} Importer un export MEP</button></div></div>`;
+  const drop='';
+  const empty=`<div class="panel emptystate"><h2>Aucune mise en page pour l'instant</h2><p class="muted">Les mises en page se créent dans l'Atelier : composez une page (blocs photo, blocs de texte), puis choisissez « Enregistrer comme mise en page » dans le panneau Pages. Elle apparaît ici et peut être posée sur d'autres pages.</p>${b.pageCount?'<div class="row" style="justify-content:center"><button class="btn primary" data-act="atelier">Ouvrir l\'Atelier</button></div>':''}</div>`;
   const legacy=b.layouts.length?`<details class="legacy" ${b.pl.length?'':'open'}><summary>Anciennes mises en page (captures) · ${b.layouts.length}<button class="btn ghost sm danger ${view.armed==='legacy'?'armed':''}" data-act="legacy-del" title="Supprimer toutes les anciennes mises en page de ce livre">${view.armed==='legacy'?'Confirmer : tout supprimer':I_TRASH}</button></summary>${renderLayouts(b,m,ev)}</details>`:'';
   view._mepSet=`<div class="row" style="justify-content:space-between"><h3>Réglages des mises en page</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>`+calc+actions+drop;
   return b.pl.length?groups+legacy:calc+actions+empty+legacy;
 }
-// Reads the folder exported by the InDesign script into the current book only
 function shortName(src){return src}
-async function importMep(b,files,force){
-  const list=[...files];const jf=list.find(f=>f.name==='mep.json');
-  if(!jf){toast("Pas de mep.json dans ce dossier : choisissez le dossier « … - export MEP » créé par le script InDesign.");return}
-  let d;try{d=JSON.parse((await jf.text()).replace(/^\uFEFF/,''))}catch(e){toast('mep.json illisible.');return}
-  if(d.app!=='cdf-mep'||!Array.isArray(d.pages)){toast("Ce mep.json ne vient pas du script d'export MEP.");return}
-  // The design file linked to this project (from the InDesign panel) must be the one the folder comes from
-  if(!force&&PJ.ok===true){const mreg=pjDoc(b,'mep');const elsewhere=d.uid?[...PJ.docs.values()].find(r=>r.doc_uid===d.uid&&!(r.book_id===b.id&&r.owner===ownerOf(b)&&r.role==='mep')):null;let why='';
-    if(elsewhere){const ob=books.get(elsewhere.book_id);why=`Ce dossier vient de « ${d.doc} », qui est relié au projet « ${ob?ob.title:elsewhere.book_id} » comme ${elsewhere.role==='mep'?'fichier de conception':'fichier livre'}.`}
-    else if(mreg&&((d.uid&&d.uid!==mreg.doc_uid)||(!d.uid&&d.doc!==mreg.name)))why=`Le fichier de conception relié à « ${b.title} » est « ${mreg.name} », mais ce dossier vient de « ${d.doc} ».`;
-    if(why){view.mepPending={book:b.id,files:list};showModal(`<h3>Ce n'est pas le fichier de conception de ce projet</h3><p class="small muted" style="margin:0">${esc(why)} Vérifiez que vous déposez le bon dossier.</p><div class="row"><button class="btn" data-act="close-overlay">Annuler</button><button class="btn ghost" data-act="mep-force">Importer quand même dans « ${esc(b.title)} »</button></div>`);return}}
-  const others=[...books.values()].filter(x=>x.id!==b.id&&(x.pl||[]).some(l=>l.src===d.doc));
-  if(others.length&&!force){view.mepPending={book:b.id,files:list};
-    showModal(`<h3>« ${esc(d.doc)} » est déjà importé ailleurs</h3><p class="small muted" style="margin:0">Ce fichier MEP est déjà utilisé par ${others.map(o=>`« ${esc(o.title)} »`).join(', ')}. C'est normal si ce livre a été dupliqué d'un ancien livre ; sinon vous vous êtes peut-être trompé de livre. Les mises en page importées ici restent propres à « ${esc(b.title)} ».</p><div class="row"><button class="btn primary" data-act="mep-force">Importer dans « ${esc(b.title)} »</button><button class="btn" data-act="close-overlay">Annuler</button></div>`);return}
-  const byName=new Map(list.map(f=>[f.name,f]));const src=d.doc;const existing=b.pl.filter(l=>l.src===src);const seen=new Set();let upd=0,add=0;
-  // Original planche of each page. Older exports have no planche number and may have all pages on the same side:
-  // then a book layout is assumed (page 1 alone, then 2–3, 4–5…) and sides follow from it
-  const sidesOk=d.pages.some(x=>x.side==='l')&&d.pages.some(x=>x.side==='r');
-  if(!sidesOk||d.pages.every(x=>x.sp==null))d.pages.forEach(pg=>{if(pg.sp==null){if(!sidesOk)pg.side=pg.off%2===1?'l':'r';pg.sp='o'+(pg.off%2===1?pg.off:pg.off-1)}});
-  const spOf=d.pages.map(pg=>String(pg.sp));
-  for(const [i,pg] of d.pages.entries()){
-    let l=existing.find(x=>x.pid===pg.pid);if(!l){l={id:uid('pl'),src,pid:pg.pid,name:'p. '+pg.name,locked:false};b.pl.push(l);add++}else upd++;
-    seen.add(l.id);
-    const stories={};for(const f of pg.frames)if(f.k==='tx'&&d.stories&&d.stories[f.st])stories[f.st]=d.stories[f.st];
-    const tol=3/(pg.h||600);const ord=arr=>arr.sort((a,z)=>Math.abs(a.y-z.y)>tol?a.y-z.y:a.x-z.x).forEach((f,j)=>f.o=j);
-    ord(pg.frames.filter(f=>f.k==='ph'));ord(pg.frames.filter(f=>f.k==='tx'));
-    Object.assign(l,{sp:spOf[i],pname:pg.name,side:pg.side,w:pg.w,h:pg.h,frames:pg.frames,stories,ph:d.ph||[],gone:false,order:i});
-    for(const [k,fn,mx] of [['img',pg.img,640],['bg',pg.bg,1100]]){const f=byName.get(fn);if(!f)continue;
-      try{const data=await shrink(f,mx,.74,false);const key=`pl~${b.id}~${l.id}~${k}`;await putCapture(key,data);l[k]='cap:'+key}catch(e){}}
-    setSaved(`Import des mises en page… ${i+1}/${d.pages.length}`);
-  }
-  let gone=0;existing.forEach(l=>{if(!seen.has(l.id)){l.gone=true;gone++}});
-  b.mepSrc=b.mepSrc||{};b.mepSrc[src]={at:Date.now(),n:d.pages.length};
-  save(b);
-  toast(`« ${src} » : ${add} nouvelle${add>1?'s':''} mise${add>1?'s':''} en page${upd?`, ${upd} mise${upd>1?'s':''} à jour`:''}${gone?`, ${gone} absente${gone>1?'s':''} du nouvel export`:''}`);
-}
 function dropEntries(dt){return [...(dt.items||[])].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean)}
 async function entriesFiles(ents){const out=[];
   const walk=async(en,prefix)=>{if(en.isFile){const f=await new Promise((res,rej)=>en.file(res,rej));f._rel=prefix+en.name;out.push(f)}
@@ -1414,7 +1344,7 @@ function storyContent(b,s){const rec=b.texts[s.tkey];if(hasText(rec))return {par
 function weightOf(fs){fs=String(fs||'');return /black|heavy|ultra/i.test(fs)?800:/extra ?bold/i.test(fs)?800:/semi|demi/i.test(fs)?600:/bold|gras/i.test(fs)?700:/medium/i.test(fs)?500:/light/i.test(fs)?300:/thin|hair/i.test(fs)?200:400}
 const ALIGN={l:'left',c:'center',r:'right',j:'justify',jc:'justify',jr:'justify',jf:'justify',b:'left',a:'right'};
 const LAST={j:'left',jc:'center',jr:'right',jf:'justify'};
-// Exact fingerprint of a paragraph's text (same function in the MEP script and the InDesign panel): tells if a paragraph is still the one InDesign composed
+// Exact fingerprint of a paragraph's text (tells if a paragraph is still the one the original layout composed)
 function xhash(t){t=String(t).replace(/\u2028/g,'\n');let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36)}
 const djb=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)};
 const JUST=a=>a==='j'||a==='jc'||a==='jr'||a==='jf';
@@ -1426,21 +1356,21 @@ function paraCss(st,al,W,lm){st=st||{sz:10,ld:12,al:'l'};const a=st.al||'l';
   if(st.tr)s+=`letter-spacing:${(st.tr/1000).toFixed(3)}em;`;
   if(st.sb)s+=`margin-top:${cq(st.sb,W)};`;if(st.sa)s+=`margin-bottom:${cq(st.sa,W)};`;
   if(st.li)s+=`padding-left:${cq(st.li,W)};`;if(st.ri)s+=`padding-right:${cq(st.ri,W)};`;
-  if(lm)return s+'text-indent:0;';   // InDesign's own lines: indents are set on the lines themselves
+  if(lm)return s+'text-indent:0;';   // the original lines: indents are set on the lines themselves
   if(st.fi)s+=`text-indent:${cq(st.fi,W)};`;
-  // Composition of the browser, as close as possible to InDesign's paragraph settings
+  // Composition of the browser, as close as possible to the paragraph settings
   if(st.hy===0||st.lang==='zxx')s+='hyphens:manual;-webkit-hyphens:manual;';
   else if(Array.isArray(st.hy))s+=`hyphenate-limit-chars:${(+st.hy[2]||5)+1} ${+st.hy[0]||2} ${+st.hy[1]||2};`;
   s+=st.bal?'text-wrap:balance;':'text-wrap:pretty;';
   return s}
-// InDesign's line breaks for a paragraph that has not changed since the export: one token per line, bold and capitals kept
+// The original line breaks for a paragraph that has not changed since the export: one token per line, bold and capitals kept
 function lineToks(para,L){
   const segs=[];let pos=0;for(const r of para.runs||[]){const t=String(r.t||'');segs.push({a:pos,z:pos+t.length,t,b:r.b,c:r.c});pos+=t.length}
   if(!L.length||L.reduce((x,y)=>x+y,0)!==pos)return null;
   const toks=[];let at=0;const full=segs.map(s=>s.t).join('');
   L.forEach((n,i)=>{const a=at,z=at+n;at=z;const parts=[];for(const s of segs){const x=Math.max(a,s.a),y=Math.min(z,s.z);if(y>x)parts.push({t:s.t.slice(x-s.a,y-s.a),b:s.b,c:s.c})}
     const text=full.slice(a,z),next=full.slice(z,z+1);
-    const hy=i<L.length-1&&(/\u00AD$/.test(text)||(/[\p{L}\p{N}]$/u.test(text)&&/^[\p{L}\p{N}]/u.test(next)));   // word cut by InDesign: its hyphen is drawn
+    const hy=i<L.length-1&&(/\u00AD$/.test(text)||(/[\p{L}\p{N}]$/u.test(text)&&/^[\p{L}\p{N}]/u.test(next)));   // word cut in the original: its hyphen is drawn
     toks.push({ln:1,parts,i,last:i===L.length-1,br:/\n$/.test(text),hy,one:!/\S\s+\S/.test(text.trim())})});
   return toks}
 function lmOf(s,pi,para){const lm=s.story&&s.story.lm;const e=lm&&lm[pi];if(!e||!Array.isArray(e.L)||!e.L.length||para.al)return null;return e.x===xhash(plainOf(para))?e.L:null}
@@ -1464,8 +1394,8 @@ function sliceHtml(F,content,styles,W,s,e,tpl,D){
     const lg=st&&st.lang&&st.lang!=='zxx'?` lang="${st.lang}"`:'';
     h+=`<p class="${t0>0?'cont':''}${tpl?' tpl':''}${lm?' lmp':''}"${lg} style="${paraCss(st,para.al,W,lm)}">${inner}</p>`;i=j}
   return h}
-// Pours a story into its blocks in order (columns included), like InDesign: what does not fit goes to the next block, the rest is overset.
-// Unchanged paragraphs keep InDesign's own line breaks; the first baseline of each block is set where InDesign puts it.
+// Pours a story into its blocks in order (columns included): what does not fit goes to the next block, the rest is overset.
+// Unchanged paragraphs keep their original line breaks; the first baseline of each block is set where the original puts it.
 // The result is kept per story until its text, its blocks or the fonts change (no new composition at each redraw).
 const FLOW={c:new Map(),d:new Map(),nolm:new Map(),n:0};window.mbFlow=FLOW;   // n: full compositions (read by the tests)
 function flowStory(s,content,els,depth){
@@ -1485,21 +1415,21 @@ function flowStory(s,content,els,depth){
     els.forEach((el,i)=>{const box=boxes[i];if(!box)return;
       if(start>=total){box.innerHTML='';return}
       const D=FLOW.d.get(dKey(el))||0;
-      const tolH=1+.03*((styles[0]&&styles[0].sz)||10)*box.clientWidth/Math.max(1,(frameOf(el).f.w||1)*W);   // a small overrun allowance, like InDesign's last line
+      const tolH=1+.03*((styles[0]&&styles[0].sz)||10)*box.clientWidth/Math.max(1,(frameOf(el).f.w||1)*W);   // a small overrun allowance
       const fits=e=>{box.innerHTML=sliceHtml(F,content,styles,W,start,e,!content.user,D);return box.scrollHeight<=box.clientHeight+tolH&&box.scrollWidth<=box.clientWidth+1};
       if(fits(total)){start=total;return}
       let lo=start,hi=total;while(hi-lo>1){const mid=(lo+hi)>>1;if(fits(mid))lo=mid;else hi=mid}
       box.innerHTML=sliceHtml(F,content,styles,W,start,lo,!content.user,D);start=lo});
     return start};
   let start=pour();
-  // First baseline: InDesign's position (from the export) against the browser's, corrected once
+  // First baseline: the original position against the browser's, corrected once
   let moved=false;
   els.forEach((el,i)=>{const fr=frameOf(el).f;const box=boxes[i];if(!box||typeof fr.fb!=='number'||(fr.vj&&fr.vj!=='t'))return;const mk=box.querySelector('.bm');if(!mk)return;
     const er=el.getBoundingClientRect();if(!er.width)return;const ptpx=(fr.w*W)/er.width;const D=FLOW.d.get(dKey(el))||0;
     const got=(mk.getBoundingClientRect().top-er.top)*ptpx-D;const nd=Math.round((fr.fb-got)*100)/100;const sz=(styles[0]&&styles[0].sz)||10;
     const use=Math.abs(nd)<=1.5*Math.max(sz,6)?nd:0;if(Math.abs(use-D)>.3){FLOW.d.set(dKey(el),use);moved=true}});
   if(moved)start=pour();
-  // InDesign's lines that the browser's font draws wider: word spacing tightened a little, otherwise the paragraph is composed by the browser
+  // Original lines that the browser's font draws wider: word spacing tightened a little, otherwise the paragraph is composed by the browser
   const bad=new Set();
   for(const box of boxes){if(!box)continue;for(const ln of box.querySelectorAll('.ln')){const r=document.createRange();r.selectNodeContents(ln);const rr=r.getBoundingClientRect(),lr=ln.getBoundingClientRect();
     const pr=parseFloat(getComputedStyle(ln).paddingRight)||0;const over=rr.right-(lr.right-pr);if(over<=.5)continue;
@@ -1513,14 +1443,14 @@ function flowStory(s,content,els,depth){
   res.key=ck+'|'+(content.user?1:0)+'|'+[...nl.set].join(',')+'|'+FONTS.ver+'|'+s.frames.map(x=>x.l.id+':'+x.f.id).join(',')+'|'+boxes.map(bx=>bx?bx.clientWidth+'x'+bx.clientHeight:'-').join(',');
   FLOW.c.set(s.tkey,res);return res}
 const OVS_BADGE='<span class="badge-ovs" title="Texte en excès : il ne tient pas dans le bloc">+</span>';
-// Honest signals on a text block: a font that this browser does not have, a text composed by the browser rather than by InDesign
+// Honest signals on a text block: a font that this browser does not have, a text composed by the browser rather than taken from the original
 function fxBadges(b,s,els,res){
   els.forEach(el=>el.querySelectorAll('.badge-fx').forEach(x=>x.remove()));if(!els.length)return;
   const miss=storyMissing(s);let h='';
   if(miss.length)h+=`<span class="fxb font" title="Police absente de ce navigateur, remplacée : ${esc(miss.join(', '))}. Ajoutez-la dans « Polices » (en-tête du livre).">Aa</span>`;
-  if(res&&res.mode!=='id')h+=`<span class="fxb web" title="${res.mode==='web'?'Texte composé par le navigateur':'Texte en partie composé par le navigateur'} : les retours à la ligne peuvent différer d'InDesign${res.nLm?` (${res.nLm}/${res.n} paragraphe${res.n>1?'s':''} avec les lignes d'InDesign)`:''}.">≈</span>`;
+  if(res&&res.mode!=='id')h+=`<span class="fxb web" title="${res.mode==='web'?'Texte composé par le navigateur':'Texte en partie composé par le navigateur'} : les retours à la ligne peuvent différer de la maquette d'origine.">≈</span>`;
   if(h)els[0].insertAdjacentHTML('beforeend',`<span class="badge-fx">${h}</span>`)}
-// Fingerprint of a text (letters and digits only): the same function in the InDesign panel marks the texts of each page preview
+// Fingerprint of a text (letters and digits only)
 function thash(str){const t=String(str||'').normalize('NFC').replace(/[^\p{L}\p{N}]+/gu,'');let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36)}
 function storyFresh(b,s){const h=thash(storyContent(b,s).paras.map(plainOf).join('\n'));return s.frames.every(x=>x.l&&x.l.th&&x.l.th[x.f.st]===h)}
 function flowAll(only){
@@ -1531,7 +1461,7 @@ function flowAll(only){
     if(els.length){const r=flowStory(s,storyContent(b,s),els);fxBadges(b,s,els,r);const o=r.ovs;view.ovs=view.ovs||{};view.ovs[s.tkey]=o;const w=document.getElementById('ovs-warn');if(w&&view.rsel===s.tkey)w.hidden=!o}}
 }
 /* ================= fonts: what the browser really draws ================= */
-// Fonts of a book (family + style from InDesign). Uploaded fonts are kept in the account (table user_fonts) and loaded only for the open book.
+// Fonts of a book (family + style). Uploaded fonts are kept in the account (table user_fonts) and loaded only for the open book.
 const FONTS={list:[],loaded:new Map(),probe:new Map(),ok:null,err:'',ver:0,req:null};
 function bookFonts(b){const m=new Map();for(const l of (b&&b.pl)||[]){if(l.gone)continue;for(const s of Object.values(l.stories||{}))for(const p of (s.paras||[])){if(!p.ff)continue;const k=p.ff+'|'+(p.fs||'Regular');if(!m.has(k))m.set(k,{ff:p.ff,fs:p.fs||'Regular',ps:p.ps||'',n:0});m.get(k).n++}}
   return [...m.values()].sort((a,z)=>a.ff.localeCompare(z.ff)||weightOf(a.fs)-weightOf(z.fs)||a.fs.localeCompare(z.fs))}
@@ -1586,7 +1516,7 @@ function renderFonts(){const v=view.fonts;if(!v)return;const b=cur();const used=
   const rows=used.map(f=>{const st=fontState(f.ff,f.fs);const [c,lbl]=FSTATE[st];return `<tr><td><span style="font-family:'${esc(f.ff.replace(/["'\\<>]/g,''))}',var(--f-body);font-weight:${weightOf(f.fs)};${/italic|oblique/i.test(f.fs)?'font-style:italic;':''}">${esc(f.ff)}</span></td><td>${esc(f.fs)}</td><td><span class="fstate ${c}">${lbl}</span></td><td class="small muted mono">${esc(f.ps||'')}</td></tr>`}).join('');
   const miss=used.filter(f=>fontState(f.ff,f.fs)==='miss').length;
   showModal(`<div class="row" style="justify-content:space-between"><h3>Polices du livre</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>
-    <p class="small muted" style="margin:0">Le site dessine les textes avec les polices que ce navigateur connaît. Une police absente est remplacée par une autre : les lignes ne tombent plus comme dans InDesign. Ajoutez ici les fichiers OTF ou TTF des polices manquantes : ils restent dans votre compte et ne sont chargés que pour vos livres (et pour les personnes avec qui vous les partagez). Vérifiez que la licence de la police le permet. Safari ne laisse pas les sites utiliser les polices installées sur l'ordinateur : ajoutez-les ici pour qu'elles s'affichent aussi dans Safari.</p>
+    <p class="small muted" style="margin:0">Le site dessine les textes avec les polices que ce navigateur connaît. Une police absente est remplacée par une autre : les lignes ne tombent plus comme prévu. Ajoutez ici les fichiers OTF ou TTF des polices manquantes : ils restent dans votre compte et ne sont chargés que pour vos livres (et pour les personnes avec qui vous les partagez). Vérifiez que la licence de la police le permet. Safari ne laisse pas les sites utiliser les polices installées sur l'ordinateur : ajoutez-les ici pour qu'elles s'affichent aussi dans Safari.</p>
     ${used.length?`<table class="ftab"><thead><tr><th>Police</th><th>Style</th><th>Dans ce navigateur</th><th>Nom PostScript</th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="small muted">Aucune police : importez d\'abord les mises en page.</p>'}
     ${miss?`<p class="small err" style="margin:0">${miss} style${miss>1?'s':''} de police manquant${miss>1?'s':''}.</p>`:used.length?'<p class="small ok-msg" style="margin:0">Toutes les polices du livre sont disponibles.</p>':''}
     ${FONTS.ok===false?`<p class="small err" role="alert" style="margin:0">${esc(FONTS.err)}</p>`:cloudOn()?`<label class="fdrop" id="font-drop"><input type="file" id="font-up" accept=".otf,.ttf,font/otf,font/ttf,application/x-font-ttf,application/x-font-otf" multiple hidden><b>${v.busy?'Envoi…':'Ajouter des polices'}</b><span class="small muted">Fichiers .otf ou .ttf · cliquez ou déposez-les ici</span></label>`:'<p class="small muted">Connectez-vous pour ajouter des polices.</p>'}
@@ -1610,48 +1540,6 @@ async function fontsDel(id){const v=view.fonts;const f=FONTS.list.find(x=>x.id==
   const {error}=await CLOUD.sb.from('user_fonts').delete().eq('id',id);if(error){v.err=error.message;renderFonts();return}
   const face=FONTS.loaded.get(id);if(face&&typeof face==='object')try{document.fonts.delete(face)}catch(e){}FONTS.loaded.delete(id);if(IDB.ok)try{await idbDel('font:'+id)}catch(e){}
   FONTS.list=FONTS.list.filter(x=>x.id!==id);FONTS.probe.clear();FONTS.ver++;FLOW.c.clear();FLOW.nolm.clear();v.msg=`Retirée : ${f.family} ${f.style}`;v.armed=null;renderFonts();render()}
-
-/* ================= fidelity: the browser's composition measured against InDesign's ================= */
-// For each paragraph exported with its lines: where the browser alone would break the lines, and whether InDesign's lines fit in the browser's font
-function fidHost(){let h=document.getElementById('fid-host');if(!h){h=document.createElement('div');h.id='fid-host';h.setAttribute('aria-hidden','true');document.body.appendChild(h)}return h}
-function natLines(p){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);const r=document.createRange();const out=[];let top=null,count=0,tn;
-  while((tn=w.nextNode())){const t=tn.data;for(let i=0;i<t.length;i++){r.setStart(tn,i);r.setEnd(tn,i+1);const rs=r.getClientRects();if(!rs.length){count++;continue}const y=rs[rs.length>1?rs.length-1:0].top;
-    if(top===null)top=y;else if(y-top>1){out.push(count);count=0;top=y}count++}}
-  if(count||!out.length)out.push(count);return out}
-const runsPlain=para=>(para.runs||[]).map(r=>{const h=esc(String(r.t||''));return (r.b||r.c)?`<span style="${r.b?'font-weight:700;':''}${r.c?'text-transform:uppercase;':''}">${h}</span>`:h}).join('');
-async function fidelityRun(b){
-  const host=fidHost();const res={pages:[],paras:0,exact:0,lines:0,diff:0,over:0,miss:bookMissing(b),at:Date.now()};
-  const pages=[...new Set(Object.keys(b.pageLay||{}).map(Number))].filter(p=>p>=1&&p<=b.pageCount).sort((a,z)=>a-z);const seen=new Set();
-  for(const p of pages){const ps={page:p,paras:0,exact:0,diff:0,over:0,worst:[]};
-    for(const s of pageStories(b,p)){if(seen.has(s.tkey))continue;seen.add(s.tkey);const styles=(s.story&&s.story.paras)||[];const content=storyContent(b,s);
-      const f=s.frames[0].f,l=s.frames[0].l,W=l.w||450;const ins=f.ins||[0,0,0,0];const cols=f.cols||1;const colW=(f.w*W-ins[1]-ins[3]-(cols-1)*(f.gut||12))/cols;if(!(colW>4))continue;
-      host.style.width=(W*2)+'px';
-      content.paras.forEach((para,pi)=>{const L=lmOf(s,pi,para);if(!L||L.length<1)return;const st=styles[Math.min(pi,styles.length-1)]||{};const text=plainOf(para);if(!text.trim())return;
-        // the browser alone
-        host.innerHTML=`<div class="fid-col" style="width:${(colW/W*100).toFixed(4)}cqw"><p style="${paraCss(st,null,W,false)};white-space:pre-line">${runsPlain(para)}</p></div>`;
-        const nat=natLines(host.querySelector('p'));
-        const cut=a=>{const o=[];let x=0;for(let i=0;i<a.length-1;i++){x+=a[i];o.push(x)}return o};const A=new Set(cut(L)),B=cut(nat);
-        const same=nat.length===L.length&&B.every(x=>A.has(x));const d=Math.abs(nat.length-L.length)+B.filter(x=>!A.has(x)).length;
-        // InDesign's lines in the browser's font
-        let over=0;const toks=lineToks(para,L)||[];
-        host.innerHTML=`<div class="fid-col" style="width:${(colW/W*100).toFixed(4)}cqw"><p style="${paraCss(st,null,W,true)}">${toks.map(t=>lineHtml(t,st,W,pi)).join('')}</p></div>`;
-        for(const ln of host.querySelectorAll('.ln')){const r=document.createRange();r.selectNodeContents(ln);const rr=r.getBoundingClientRect(),lr=ln.getBoundingClientRect();const pr=parseFloat(getComputedStyle(ln).paddingRight)||0;
-          const o=rr.right-(lr.right-pr);const sp=(ln.textContent.trim().match(/\s+/g)||[]).length;const fs=parseFloat(getComputedStyle(ln).fontSize)||12;if(o>.5&&!(sp&&o/sp<=fs*.12))over++}
-        ps.paras++;ps.exact+=same?1:0;ps.diff+=same?0:1;ps.over+=over;res.lines+=L.length;
-        if(!same||over)ps.worst.push({tk:s.tkey,txt:text.slice(0,70),id:L.length,web:nat.length,over})});
-      await new Promise(r=>setTimeout(r,0))}
-    if(ps.paras){ps.worst.sort((a,z)=>(z.over-a.over)||(Math.abs(z.web-z.id)-Math.abs(a.web-a.id)));ps.worst=ps.worst.slice(0,3);res.pages.push(ps);res.paras+=ps.paras;res.exact+=ps.exact;res.diff+=ps.diff;res.over+=ps.over}}
-  host.innerHTML='';return res}
-async function openFidelity(){view.menu=false;const b=cur();if(!b)return;view.fid={busy:true,res:null};renderFidelity();
-  try{await (document.fonts&&document.fonts.ready);await fontsEnsure(b);view.fid.res=await fidelityRun(b)}catch(e){view.fid.err=e.message||String(e)}view.fid.busy=false;renderFidelity()}
-function renderFidelity(){const v=view.fid;if(!v)return;const b=cur();const r=v.res;const pc=(a,z)=>z?Math.round(a/z*100):0;
-  const body=v.busy?'<p class="small muted">Analyse des textes…</p>':v.err?`<p class="err small">${esc(v.err)}</p>`:!r||!r.paras?`<p class="small muted">Aucun paragraphe à comparer : les mises en page de ce livre viennent d'un export plus ancien. Relancez le script d'export MEP (ou resynchronisez le fichier livre depuis le panneau moodbook 1.5) pour obtenir les lignes d'InDesign.</p>`:
-    `<div class="fid-sum"><div><b class="mono">${pc(r.exact,r.paras)} %</b><span class="small muted">des paragraphes coupés comme InDesign par le navigateur seul (${r.exact}/${r.paras})</span></div>
-      <div><b class="mono">${r.over}</b><span class="small muted">ligne${r.over>1?'s':''} d'InDesign trop longue${r.over>1?'s':''} dans la police du navigateur</span></div>
-      <div><b class="mono ${r.miss.length?'err':''}">${r.miss.length}</b><span class="small muted">police${r.miss.length>1?'s':''} manquante${r.miss.length>1?'s':''}${r.miss.length?' : '+esc(r.miss.map(f=>f.ff+' '+f.fs).join(', ')):''}</span></div></div>
-    <p class="small muted" style="margin:0">Les paragraphes que vous n'avez pas modifiés gardent les retours à la ligne d'InDesign ; ce tableau montre ce que ferait le navigateur seul, c'est-à-dire ce qui se passera dès qu'un texte est modifié. Une police manquante ou des lignes trop longues signalent une police différente de celle d'InDesign.</p>
-    <table class="ftab"><thead><tr><th>Page</th><th>Paragraphes identiques</th><th>Lignes trop longues</th><th>À regarder</th></tr></thead><tbody>${r.pages.map(p=>`<tr><td><button class="btn ghost sm" data-act="fid-go" data-page="${p.page}">p. ${p.page}</button></td><td class="mono">${p.exact}/${p.paras}</td><td class="mono ${p.over?'err':''}">${p.over}</td><td class="small">${p.worst.map(w=>`<div>« ${esc(w.txt)}${w.txt.length>=70?'…':''} » <span class="muted">InDesign ${w.id} ligne${w.id>1?'s':''} · navigateur ${w.web}${w.over?` · ${w.over} trop longue${w.over>1?'s':''}`:''}</span></div>`).join('')||'<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table>`;
-  showModal(`<div class="row" style="justify-content:space-between"><h3>Fidélité du rendu${b?` · ${esc(b.title)}`:''}</h3><span class="row" style="gap:6px">${v.busy?'':'<button class="btn ghost sm" data-act="fidelity">Relancer</button>'}<button class="btn ghost sm" data-act="close-overlay">Fermer</button></span></div>${body}`,'wide')}
 
 function rPage(b,key,p,side,l,stories){
   if(!p)return `<div class="rpage blank ${side}"></div>`;
@@ -1719,7 +1607,6 @@ function redacPanel(b,s,stories){
   return `<aside class="panel rpanel" id="rpanel">
     <div class="row" style="justify-content:space-between;gap:6px"><b>Bloc texte · p. ${s.page}</b><button class="btn ghost sm" data-act="r-unsel">Tous les blocs</button></div>
     ${lockedO?`<div class="lockbar">${I_LOCK} ${esc(lockWho(lrow))} modifie ce texte : il se met à jour ici en direct, vous pourrez écrire dès qu'il sera libre.</div>`:''}
-    ${crr&&lrow&&lrow.src==='id'&&!lrow.committed?'<p class="small muted" style="margin:0">Modifié dans InDesign, pas encore enregistré dans le document.</p>':''}
     <div class="rstyle"><span>${n>1?`chaîné sur ${n} blocs`:'1 bloc'}</span>${cols>1?`<span>${cols} colonnes</span>`:''}${stNames.slice(0,4).map(x=>`<span>${esc(x)}</span>`).join('')}</div>
     <div class="rtools" role="toolbar" aria-label="Mise en forme">
       <button data-act="rt" data-cmd="c" title="Capitales">CAP</button>
@@ -1791,11 +1678,9 @@ document.addEventListener('keydown',e=>{const t=e.target;if(!t||t.id!=='red-ed')
   if(mod&&k==='b'){e.preventDefault();edCommand('b')}else if(mod&&(k==='i'||k==='u')){e.preventDefault()}});
 document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){const b=cur();if(b)save(b,true)}});
 
-/* ================= Création : le document InDesign réel, synchronisé bloc par bloc =================
-   La structure (pages, blocs, styles) vient du panneau InDesign (table creations). Chaque bloc photo et chaque texte
-   est un enregistrement (table blocks) avec une version et un verrou : le site et InDesign écrivent bloc par bloc,
-   jamais le livre entier, et une écriture sur une version périmée ou un bloc verrouillé est refusée. */
-const MB_VERSION='202612241930';
+/* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
+   Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
+const MB_VERSION='202612242015';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -1815,21 +1700,21 @@ async function loadLatest(){
 (()=>{let exp=null;try{exp=sessionStorage.getItem('mb-expect');sessionStorage.removeItem('mb-expect')}catch(e){}
   if(exp)setTimeout(()=>toast(exp===MB_VERSION?`✓ Dernière version chargée (v ${fmtBuild(MB_VERSION)}).`:`La version ${fmtBuild(exp)} n'est pas encore disponible : GitHub la publie, réessayez dans une minute (chargée : v ${fmtBuild(MB_VERSION)}).`),900)})();
 const SID='w'+Math.random().toString(36).slice(2,10);
-const CR={byBook:new Map(),timers:new Map(),lockBid:null,lockTimer:null,lastAct:Date.now(),pushing:new Set(),again:new Set(),own:new Set()};
+const CR={byBook:new Map()};
 const crOf=b=>b&&CR.byBook.get(b.id);
-const inCreation=b=>{const c=crOf(b);return !!(c&&c.data&&c.data.pages&&c.data.pages.length)};
+const inCreation=b=>!!(b&&b.origin);const isClosed=b=>!!(b&&b.closed);
 const myId=()=>CLOUD.user&&CLOUD.user.id;
 const ownerOf=b=>(b&&b._owner)||myId();
 const isShared=b=>!!(b&&b._owner&&b._owner!==myId());
 const myName=()=>{if(PROF.me&&PROF.me.display_name)return PROF.me.display_name;const e=(CLOUD.user&&CLOUD.user.email)||'';const n=e.split('@')[0];return n?n.charAt(0).toUpperCase()+n.slice(1):'Quelqu\'un'};
 const crImg=(b,key)=>'cr~'+b.id+'~'+key;
-const lockedByOther=r=>!!(r&&r.lock_until&&new Date(r.lock_until).getTime()>Date.now()&&r.lock_sid!==SID);
-const lockWho=r=>r?(r.lock_client==='indesign'?`${r.lock_name||'Quelqu\'un'} dans InDesign`:`${r.lock_name||'Quelqu\'un'} sur le site`):'';
+const lockedByOther=()=>false;const lockWho=()=>'';
+const presenceHtml=()=>'';
 const txData=rec=>{if(!rec)return null;const o={paras:rec.paras||[]};for(const k of ['st','fx','q','at','err'])if(rec[k]!==undefined&&rec[k]!=='')o[k]=rec[k];return o};
-// A photo path coming from InDesign may be absolute ("abs:/Users/…"): use the photo of the library with the same name
+// A photo path of the original document may be absolute ("abs:/Users/…"): use the photo of the library with the same name
 function crLocalPath(p){if(!p)return p;if(lib.byPath.has(p))return p;const bn=baseName(String(p).replace(/^abs:/,'')).toLowerCase();const it=lib.items.find(x=>x.name.toLowerCase()===bn);return it?it.path:p}
 function applyCreation(b){
-  const c=crOf(b);if(!inCreation(b))return;const d=c.data;
+  const c=crOf(b);if(!c||!c.data||!c.data.pages||!c.data.pages.length)return;const d=c.data;
   if(!b.conception&&(b.pl.length||b.layouts.length))b.conception={pl:b.pl.filter(l=>!l.cr),pageLay:b.pageLay,spreads:b.spreads,at:Date.now()};
   const tol=0.006;const ord=arr=>arr.slice().sort((a,z)=>Math.abs(a.y-z.y)>tol?a.y-z.y:a.x-z.x).forEach((f,j)=>f.o=j);
   b.pl=d.pages.map(pg=>{const frames=pg.frames.map(f=>Object.assign({},f,{id:f.k==='ph'?f.bid:'t'+f.fid}));ord(frames.filter(f=>f.k==='ph'));ord(frames.filter(f=>f.k==='tx'));
@@ -1845,85 +1730,6 @@ function applyCreation(b){
   const texts={};for(const s of allStories(b)){const r=c.rows.get('s'+s.sk.split('#')[1]);if(r&&!r.deleted&&r.data&&r.data.paras)texts[s.tkey]=clone(r.data)}
   b.texts=texts;
 }
-// After each change on the site: send the blocks that differ from the online version (photos and texts only)
-function crPush(b){if(!inCreation(b)||!cloudOn())return;clearTimeout(CR.timers.get(b.id));CR.timers.set(b.id,setTimeout(()=>crPushNow(b.id),450))}
-async function crSave(b,bid,kind,page,data,retried){
-  const c=crOf(b);const row=c.rows.get(bid);
-  const {data:res,error}=await CLOUD.sb.rpc('block_save',{p_owner:ownerOf(b),p_book:b.id,p_bid:bid,p_kind:kind,p_page:page,p_data:data,p_rev:row?row.rev:0,p_src:'site',p_committed:true,p_sid:SID,p_name:myName()});
-  if(error)throw error;if(res&&res.row)c.rows.set(bid,res.row);
-  if(res&&res.ok)CR.own.add(bid+':'+res.row.rev);
-  // Refused because of a newer version that this very tab wrote (two saves in a row): not a conflict, save again on top of it
-  if(res&&!res.ok&&res.reason==='rev'&&res.row&&CR.own.has(bid+':'+res.row.rev)&&!retried){return crSave(b,bid,kind,page,data,true)}
-  return res;
-}
-async function crPushNow(id){
-  if(CR.pushing.has(id)){CR.again.add(id);return}   // one push at a time per book: the next one starts when this one is done
-  CR.pushing.add(id);
-  try{await crPushOnce(id)}finally{CR.pushing.delete(id);if(CR.again.delete(id))crPush(books.get(id))}
-}
-async function crPushOnce(id){
-  const b=books.get(id);if(!inCreation(b)||!cloudOn())return;const c=crOf(b);const d=c.data;let refused=null;
-  try{
-    for(const pg of d.pages)for(const f of pg.frames){if(f.k!=='ph')continue;
-      const e=(b.assign[spreadKeyOf(pg.n)]||[]).find(a=>a.f===f.bid);const want=e?e.p:null;const r=c.rows.get(f.bid);const have=r&&!r.deleted&&r.data?r.data.p:null;
-      if((want||null)===(have||null)||(want&&have&&crLocalPath(have)===want))continue;
-      const res=await crSave(b,f.bid,'ph',pg.n,{p:want,ln:want?baseName(want):null});if(!res.ok)refused=refused||{res,bid:f.bid}}
-    for(const s of allStories(b)){const bid='s'+s.sk.split('#')[1];const rec=b.texts[s.tkey];if(!rec)continue;const r=c.rows.get(bid);
-      const want=txData(rec);const have=r&&r.data?txData(r.data):null;if(JSON.stringify(want)===JSON.stringify(have))continue;
-      const res=await crSave(b,bid,'tx',s.page,want);if(!res.ok)refused=refused||{res,bid,tkey:s.tkey,mine:want}}
-  }catch(e){setSaved('Envoi impossible · nouvel essai');clearTimeout(CR.timers.get(id));CR.timers.set(id,setTimeout(()=>crPushNow(id),8000));return}
-  if(refused){const r=refused.res;
-    if(r.reason==='locked'){toast(`Ce bloc est en cours de modification par ${lockWho(r.row)} : votre changement n'a pas été envoyé.`);applyCreation(b);baseline(b);render()}
-    else if(r.reason==='rev'&&refused.mine)openReconcile(b,refused.bid,refused.mine);
-    else{applyCreation(b);baseline(b);render()}}
-  cloudStatus();
-}
-// Text changed elsewhere while it was being written here: choose a version (or keep both)
-function openReconcile(b,bid,mine){
-  const r=crOf(b).rows.get(bid);const theirs=r&&r.data?txData(r.data):{paras:[]};const pt=x=>(x.paras||[]).map(plainOf).join('\n');
-  view.recon={book:b.id,bid,mine,theirs};
-  showModal(`<h3>Ce texte a changé ailleurs pendant que vous écriviez</h3>
-    <p class="small muted" style="margin:0">Modifié par ${esc(r&&r.by_name||'quelqu\'un')}${r&&r.src==='id'?' dans InDesign':' sur le site'}. Choisissez la version à garder.</p>
-    <div class="recon"><div><b class="small">Votre version</b><pre>${esc(pt(mine))}</pre></div><div><b class="small">L'autre version</b><pre>${esc(pt(theirs))}</pre></div></div>
-    <div class="row"><button class="btn primary" data-act="rc-mine">Garder la mienne</button><button class="btn" data-act="rc-theirs">Prendre l'autre</button><button class="btn" data-act="rc-both">Garder les deux (la mienne en dessous)</button></div>`,'wide');
-}
-async function resolveReconcile(how){
-  const rc=view.recon;view.recon=null;closeOverlay();if(!rc)return;const b=books.get(rc.book);if(!b)return;const c=crOf(b);const r=c.rows.get(rc.bid);
-  if(how==='theirs'){applyCreation(b);baseline(b);render();return}
-  const data=how==='mine'?rc.mine:{paras:[...(rc.theirs.paras||[]),...(rc.mine.paras||[])]};
-  const res=await crSave(b,rc.bid,'tx',r&&r.page,data);
-  if(!res.ok){toast(res.reason==='locked'?`Bloc verrouillé par ${lockWho(res.row)} : réessayez quand il aura fini.`:'Le texte a encore changé : réessayez.');}
-  applyCreation(b);baseline(b);render();
-}
-// Text block locks: taken while a text is open in Rédaction, renewed every 20 s, released when leaving it
-async function crLock(b,bid){
-  if(CR.lockBid&&CR.lockBid!==bid)crUnlock(b);if(!bid||!cloudOn())return;CR.lockBid=bid;
-  const go=async()=>{try{const {data}=await CLOUD.sb.rpc('block_lock',{p_owner:ownerOf(b),p_book:b.id,p_bid:bid,p_sid:SID,p_name:myName(),p_client:'site',p_ttl:60});if(data&&data.row)crOf(b).rows.set(bid,data.row);if(data&&!data.ok)softRender()}catch(e){}};
-  await go();clearInterval(CR.lockTimer);CR.lockTimer=setInterval(go,20000);
-}
-function crUnlock(b){clearInterval(CR.lockTimer);const bid=CR.lockBid;CR.lockBid=null;if(!bid||!b||!cloudOn())return;CLOUD.sb.rpc('block_unlock',{p_owner:ownerOf(b),p_book:b.id,p_sid:SID,p_bid:bid}).then(()=>{},()=>{})}
-window.addEventListener('beforeunload',()=>{const b=view.route==='livre'&&books.get(view.id);if(b&&CR.lockBid)crUnlock(b)});
-// Presence: every open tab and InDesign panel sends a signal every 20 s (table book_presence); a signal older than 60 s is ignored
-CR.pres=new Map();CR.presKey='';CR.presTimer=null;
-function crPresence(){
-  const b=view.route==='livre'?books.get(view.id):null;const key=b&&inCreation(b)&&cloudOn()?ownerOf(b)+'|'+b.id:'';
-  if(key===CR.presKey)return;
-  if(CR.presKey)crLeave();CR.presKey=key;CR.pres=new Map();clearInterval(CR.presTimer);if(!key)return;
-  crTrack();CR.presTimer=setInterval(crTrack,20000);
-  const [o,bid]=key.split('|');selectWhere('book_presence','*',{owner:o,book_id:bid}).then(rows=>{rows.forEach(r=>CR.pres.set(r.sid,r));renderPresence()}).catch(()=>{});
-}
-function crTrack(){if(!CR.presKey||!cloudOn())return;const [o,bid]=CR.presKey.split('|');const active=Date.now()-CR.lastAct<120000;
-  CLOUD.sb.from('book_presence').upsert({owner:o,book_id:bid,sid:SID,client:'site',name:myName(),active,bid:CR.lockBid||null,seen_at:new Date().toISOString()}).then(()=>{},()=>{})}
-function crLeave(){if(!CR.presKey||!cloudOn())return;const [o,bid]=CR.presKey.split('|');CLOUD.sb.from('book_presence').delete().eq('owner',o).eq('book_id',bid).eq('sid',SID).then(()=>{},()=>{})}
-window.addEventListener('pagehide',crLeave);
-function crOnPresence(pl){const r=pl.new&&pl.new.sid?pl.new:pl.old;if(r&&r.book_id==='_panel'){pjOnPanel(pl);return}if(!r||!CR.presKey)return;if(r.owner+'|'+r.book_id!==CR.presKey)return;if(pl.eventType==='DELETE')CR.pres.delete(r.sid);else CR.pres.set(r.sid,pl.new);renderPresence()}
-['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{const was=Date.now()-CR.lastAct<120000;CR.lastAct=Date.now();if(!was)crTrack()},true));
-setInterval(renderPresence,15000);
-function presenceHtml(){
-  const ps=[...CR.pres.values()].filter(p=>p.sid!==SID&&Date.now()-new Date(p.seen_at).getTime()<60000);if(!ps.length)return '';
-  return ps.map(p=>`<span class="pres ${p.client==='indesign'?'id':''} ${p.active?'':'idle'}"><i></i>${esc(p.name||'Quelqu\'un')} ${p.client==='indesign'?`édite dans InDesign${p.doc?' · '+esc(p.doc):''}${p.page?' · p. '+esc(p.page):''}`:'est sur le site'}${p.active?'':' (inactif)'}</span>`).join('');
-}
-function renderPresence(){const el=document.getElementById('presence-slot');if(el)el.innerHTML=presenceHtml()}
 // Loading: structure, blocks and page previews of the books in creation
 async function selectWhere(table,cols,eq){const out=[];for(let from=0;;from+=500){let q=CLOUD.sb.from(table).select(cols);for(const [k,v] of Object.entries(eq))q=q.eq(k,v);const {data,error}=await q.range(from,from+499);if(error)throw error;out.push(...data);if(data.length<500)break}return out}
 async function crLoadAll(){
@@ -1931,14 +1737,14 @@ async function crLoadAll(){
   for(const r of rows)await crTake(r);
 }
 async function crTake(r){
-  const b=books.get(r.book_id);if(!b)return;const old=CR.byBook.get(b.id);
-  const c={owner:r.owner,data:r.data,rev:r.rev,rows:old?old.rows:new Map()};CR.byBook.set(b.id,c);
-  if(!old){try{(await selectWhere('blocks','*',{owner:r.owner,book_id:r.book_id})).forEach(x=>c.rows.set(x.bid,x))}catch(e){}}
+  const b=books.get(r.book_id);if(!b)return;const first=!b.origin;
+  const c={owner:r.owner,data:r.data,rev:r.rev,rows:new Map()};CR.byBook.set(b.id,c);
   const keys=(r.data.pages||[]).flatMap(p=>[p.img,p.bg]).filter(Boolean);
-  // previews no longer used by the document: forgotten here and in this browser's cache
-  const keep=new Set(keys.map(k=>crImg(b,k)));for(const k of Object.keys(captures))if(k.startsWith('cr~'+b.id+'~')&&!keep.has(k)){delete captures[k];if(IDB.ok)idbDel('cap:'+k).catch(()=>{})}
-  applyCreation(b);baseline(b);
-  crLoadImgs(b,r,keys);   // in the background, a few at a time: the book opens right away
+  if(first){   // one last import of the blocks, then the pages live in the book itself
+    try{(await selectWhere('blocks','*',{owner:r.owner,book_id:r.book_id})).forEach(x=>c.rows.set(x.bid,x))}catch(e){return}
+    applyCreation(b);b.origin={doc:r.data.doc||'',at:new Date().toISOString()};if(!b.closed)b.closed={at:b.origin.at,by:''};
+    baseline(b);if(!isShared(b)){books.set(b.id,b);if(IDB.ok)idbPut('book:'+b.id,clone(b)).catch(()=>{});cloudQueue(b.id)}}
+  crLoadImgs(b,r,keys);   // page previews, in the background
 }
 // Page previews: fetched by small batches (a big book has hundreds), kept in this browser so a reload does not fetch them again
 async function crLoadImgs(b,r,keys){
@@ -1950,18 +1756,6 @@ async function crLoadImgs(b,r,keys){
   let next=0;const worker=async()=>{while(next<parts.length){const part=parts[next++];await batch(part);done+=part.length;CR.imgLoading-=part.length;softRender()}};
   await Promise.all([worker(),worker(),worker()]);
 }
-function crOnBlock(pl){
-  const r=pl.new;if(!r||!r.book_id)return;const b=books.get(r.book_id);const c=crOf(b);if(!c||r.owner!==c.owner)return;
-  const prev=c.rows.get(r.bid);if(prev&&prev.rev>r.rev)return;c.rows.set(r.bid,r);
-  const editing=view.rsel&&document.activeElement&&document.activeElement.id==='red-ed'&&r.bid==='s'+String(view.rsel).split('#')[1];
-  const contentChanged=!prev||prev.rev!==r.rev;
-  if(contentChanged&&!editing){applyCreation(b);baseline(b);if(IDB.ok)idbPut('book:'+b.id,clone(b)).catch(()=>{})}
-  if(view.route==='livre'&&view.id===b.id)softRender();
-}
-
-/* ================= Rédaction · mode Focus (relecture de tout le livre d'un seul défilement) ================= */
-// Pages à gauche (40 % ; 20 % sur tablette ; bandeau de 30 % de haut sur téléphone), textes à droite, une planche après
-// l'autre : son titre, puis ses blocs reliés par une ligne. Les deux colonnes défilent ensemble.
 function fxHidden(b){try{return new Set(JSON.parse(localStorage.getItem('mb-fxhide-'+b.id)||'[]'))}catch(e){return new Set()}}
 function fxSetHidden(b,set){try{localStorage.setItem('mb-fxhide-'+b.id,JSON.stringify([...set]))}catch(e){}}
 function spreadTitle(b,k){const nm=b.spreadNames&&b.spreadNames[k];if(nm)return nm;const ev=evById(b);const ids=[...new Set(spreadPages(b,k).map(p=>b.pages[p]).filter(Boolean))];
@@ -2051,7 +1845,7 @@ function atSeed(b,key){const plm=plById(b);const [pw,ph]=atSize(b);const sides=+
         const paras=c.paras.map((pa,i)=>{const y=sty[Math.min(i,sty.length-1)]||{};const a=y.al||'l';return {t:plainOf(pa),sz:y.sz||10,ld:y.ld||Math.round((y.sz||10)*1.2),al:a==='c'||a==='jc'?'c':a==='r'||a==='jr'||a==='a'?'r':a[0]==='j'?'j':'l',ff:y.ff||'',wt:weightOf(y.fs),it:/italic|oblique/i.test(y.fs||''),col:hex(y.col),caps:y.caps==='all',sb:y.sb||0}});
         const it=Object.assign({k:'txt',tx:{tk:s.tkey,paras:paras.length?paras:[{t:'',sz:10,ld:12,al:'l'}],ins:f.ins?[f.ins[0],f.ins[1],f.ins[2],f.ins[3]]:undefined,vj:f.vj&&f.vj!=='t'&&f.vj!=='j'?f.vj:undefined}},g);if(f.bg)it.fill=hex(f.bg);if(f.sk)it.sk={w:f.sk.w,c:hex(f.sk.c),st:'solid'};out.push(it)}}}
   return out}
-function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let stories=null;const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
+function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let stories=null;const stories_reset=()=>{stories=null};const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
   const src=(b.conception&&b.conception.pl&&b.conception.pl.length?b.conception.pl:b.pl).filter(l=>!l.cr&&!l.gone&&l.frames&&l.frames.length);
   view.atelier=id;
   Atelier.open({title:b.title,pageW:pw,pageH:ph,pageCount:b.pageCount,doc:b.atelier||null,start:view.rk&&view.rk<=b.pageCount?+view.rk:0,
@@ -2062,78 +1856,24 @@ function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);co
     layouts:()=>src.map(l=>({id:l.id,name:l.name||'Mise en page',frames:l.frames.map(f=>({k:f.k==='tx'?'tx':'ph',x:f.x,y:f.y,w:f.w,h:f.h,sh:f.sh}))})),
     text:tk=>{const s=story(tk);return s?storyContent(B(),s).paras.map(plainOf):null},
     spreadName:k=>spreadTitle(B(),k),
+    setText:(tk,lines)=>{const bb=B();const old=(bb.texts[tk]&&bb.texts[tk].paras)||(story(tk)?storyContent(bb,story(tk)).paras:[]);
+      const paras=lines.map((t,i)=>old[i]&&plainOf(old[i])===t?old[i]:{runs:[{t}]});const rec=bb.texts[tk]||(bb.texts[tk]={paras:[]});rec.paras=paras;if(rec.st==='done'){rec.st='draft';delete rec.at}else if(!rec.st)rec.st='draft';save(bb,true)},
+    saveLayout:(name,frames)=>{const bb=B();const id='at'+Date.now().toString(36);const stories={};let n=0,o=0,ot=0;
+      const fr=frames.map(f=>{if(f.k==='tx'){const st='s'+(++n);stories[st]={n:1,paras:f.paras&&f.paras.length?f.paras:[{sz:10,ld:12,al:'l'}]};return {id:id+'t'+n,k:'tx',st,ci:0,x:f.x,y:f.y,w:f.w,h:f.h,o:ot++,z:2}}return Object.assign({id:id+'p'+o,k:'ph',x:f.x,y:f.y,w:f.w,h:f.h,o:o++,z:1},f.sh?{sh:f.sh}:{})});
+      bb.pl.push({id,src:'Atelier',name,w:pw,h:ph,frames:fr,stories,img:'',order:bb.pl.length+1,locked:false});save(bb,true);src.push(bb.pl[bb.pl.length-1]);stories_reset()},
     openText:tk=>{const s=story(tk);Atelier.close();view.tab='redac';if(s){view.rk=spreadKeyOf(s.page);view.rsel=tk}render();scrollUnderTabs('redac')},
     onChange:doc=>{const bb=books.get(id);if(!bb)return;bb.atelier=doc;save(bb,true)},
     onClose:()=>{view.atelier=null;render()}})}
-/* ================= Projets : fichiers InDesign reliés (conception / livre), notes, synchronisation corrective ================= */
-// Un projet = un fichier de conception (« Mon projet - MEP ») + un fichier livre (« Mon projet »), reliés à la main depuis le
-// panneau moodbook d'InDesign. Les liens vivent en ligne (project_docs) ; les notes aussi (project_todos).
-const PJ={docs:new Map(),todos:new Map(),panel:new Map(),ok:null};
-const pjKey=(o,id,role)=>o+'|'+id+'|'+role;
-const pjDoc=(b,role)=>b?PJ.docs.get(pjKey(ownerOf(b),b.id,role)):null;
+/* ================= Notes des livres (table project_todos) ================= */
+const PJ={todos:new Map(),ok:null};
 const pjTodos=b=>b?(PJ.todos.get(ownerOf(b)+'|'+b.id)||[]):[];
-const PJ_ROLE={mep:'Conception (MEP)',livre:'Livre'};
 async function pjLoad(){
-  try{const d=await selectAll('project_docs','*');PJ.docs=new Map(d.map(r=>[pjKey(r.owner,r.book_id,r.role),r]));
-    const t=await selectAll('project_todos','*');PJ.todos=new Map();t.forEach(pjPutTodo);PJ.ok=true}catch(e){PJ.ok=false}
-  try{const p=await selectWhere('book_presence','*',{owner:myId(),book_id:'_panel'});PJ.panel=new Map(p.map(r=>[r.sid,r]))}catch(e){}
-  setTimeout(pjMaybeShowFix,600);
+  try{const t=await selectAll('project_todos','*');PJ.todos=new Map();t.forEach(pjPutTodo);PJ.ok=true}catch(e){PJ.ok=false}
 }
 function pjPutTodo(r){const k=r.owner+'|'+r.book_id;const a=(PJ.todos.get(k)||[]).filter(x=>x.id!==r.id);a.push(r);a.sort((x,z)=>String(x.created_at).localeCompare(String(z.created_at)));PJ.todos.set(k,a)}
 const pjEditing=()=>{const a=document.activeElement;return !!(a&&(a.id==='td-text'||a.id==='td-page'||a.id==='rn-text'||(a.dataset&&a.dataset.tdedit)))};
-function pjRefresh(){if(view.files)renderFiles();if(!pjEditing())softRender()}
-function pjOnDoc(pl){if(pl.eventType==='DELETE'){const o=pl.old;if(o&&o.owner)PJ.docs.delete(pjKey(o.owner,o.book_id,o.role))}else{const r=pl.new;if(r&&r.owner)PJ.docs.set(pjKey(r.owner,r.book_id,r.role),r)}pjRefresh()}
+function pjRefresh(){if(!pjEditing())softRender()}
 function pjOnTodo(pl){if(pl.eventType==='DELETE'){const o=pl.old;if(!o||!o.owner)return;const k=o.owner+'|'+o.book_id;PJ.todos.set(k,(PJ.todos.get(k)||[]).filter(x=>x.id!==o.id))}else if(pl.new&&pl.new.owner)pjPutTodo(pl.new);pjRefresh()}
-function pjOnPanel(pl){const r=pl.new&&pl.new.sid?pl.new:pl.old;if(!r||r.owner!==myId())return;if(pl.eventType==='DELETE')PJ.panel.delete(r.sid);else PJ.panel.set(r.sid,pl.new);if(view.files)renderFiles()}
-const pjPanelOn=()=>[...PJ.panel.values()].filter(p=>Date.now()-new Date(p.seen_at).getTime()<60000).sort((a,z)=>String(z.seen_at).localeCompare(String(a.seen_at)))[0];
-// What needs attention on a project
-function pjIssues(b){const out=[];if(PJ.ok!==true)return out;const cr=inCreation(b);const l=pjDoc(b,'livre');
-  if(cr&&!l)out.push({k:'nolivre',msg:`En création, mais aucun fichier livre n'est relié${crOf(b).data.doc?` (document connu : « ${crOf(b).data.doc} »)`:''} : la synchronisation avec InDesign n'est pas sûre.`});
-  if(l&&l.open_err)out.push({k:'err',msg:l.open_err});
-  const m=pjDoc(b,'mep');if(m&&m.open_err)out.push({k:'err',msg:m.open_err});
-  return out}
-const pjFixCount=()=>[...books.values()].filter(b=>pjIssues(b).some(i=>i.k==='nolivre')).length;
-function pjMaybeShowFix(){if(PJ.ok!==true||view.files)return;let seen=false;try{seen=sessionStorage.getItem('mb-fix-shown')==='1'}catch(e){}
-  if(seen||!pjFixCount())return;try{sessionStorage.setItem('mb-fix-shown','1')}catch(e){}openFiles(null)}
-function openFiles(bookId){view.files={book:bookId||null,armed:null};renderFiles()}
-setInterval(()=>{if(view.files)renderFiles()},15000);
-function pjChips(b){if(!cloudOn()||PJ.ok!==true)return '';
-  return ['mep','livre'].map(role=>{const r=pjDoc(b,role);const warn=role==='livre'&&!r&&inCreation(b);
-    return `<button class="fchip ${r?'ok':warn?'warn':'none'}" data-act="pj-files" data-book="${esc(b.id)}" title="${r?esc(r.path||''):'Relier ce fichier depuis le panneau moodbook d\'InDesign'}"><i></i>${PJ_ROLE[role]}${r?` · <b>${esc(r.name||'?')}</b>`:warn?' · à relier':' · non relié'}</button>`}).join('')}
-function pjFileLine(b,role){const r=pjDoc(b,role);const cr=inCreation(b);const lab=PJ_ROLE[role];const ids=`data-book="${esc(b.id)}" data-role="${role}"`;
-  if(!r)return `<div class="pjf none"><span class="pjr">${lab}</span><div class="pjn"><span class="muted small">${role==='livre'&&cr?`Non relié. Ouvrez ${crOf(b).data.doc?`« ${esc(crOf(b).data.doc)} »`:'le document du livre'} dans InDesign (Fichier › Ouvrir) : le panneau moodbook vous demandera de le confirmer, puis fera la synchronisation corrective. Les fois suivantes, ce bouton l'ouvrira pour vous.`:`Non relié. Ouvrez « ${esc(b.title)}${role==='mep'?' - MEP':''} » dans InDesign et reliez-le depuis le panneau moodbook.`}</span></div></div>`;
-  const more=(r.paths||[]).filter(p=>p!==r.path).length;const armed=view.files&&view.files.armed===role+'|'+b.id;
-  const waiting=r.open_req&&Date.now()-new Date(r.open_req).getTime()<10*60000;const panel=pjPanelOn();
-  return `<div class="pjf"><span class="pjr">${lab}</span><div class="pjn"><b>${esc(r.name||'?')}</b><span class="mono small muted pjp">${esc(r.path||'')}${more?` <span class="muted">(+${more} autre${more>1?'s':''} emplacement${more>1?'s':''})</span>`:''}</span>
-    <span class="small muted">Relié ${r.linked_at?fmtVer(r.linked_at):''}${r.linked_by?' par '+esc(r.linked_by):''} · ouvert dans InDesign ${r.seen_at?fmtVer(r.seen_at):'jamais'}${role==='livre'&&r.fixed_at?` · resynchronisé ${fmtVer(r.fixed_at)}`:''}</span>
-    ${r.open_err?`<span class="err small">${esc(r.open_err)}</span>`:''}${waiting?`<span class="small pjwait">${panel?'Demande envoyée au panneau InDesign…':'Demande en attente : ouvrez InDesign et le panneau moodbook.'}</span>`:''}</div>
-    <div class="pja">${waiting?`<button class="btn sm" data-act="pj-cancel" ${ids}>Annuler la demande</button>`:`${role==='livre'&&cr?`<button class="btn sm primary" data-act="pj-open" data-mode="fix" ${ids} title="Ouvre le fichier dans InDesign et remet d'accord le site et le document">Ouvrir et resynchroniser</button>`:''}<button class="btn sm ${role==='livre'&&cr?'':'primary'}" data-act="pj-open" data-mode="open" ${ids}>Ouvrir dans InDesign</button>`}
-    <button class="btn ghost sm" data-act="pj-copy" ${ids}>Copier l'emplacement</button><button class="btn ghost sm danger ${armed?'armed':''}" data-act="pj-unlink" ${ids}>${armed?'Confirmer':'Délier'}</button></div></div>`}
-function renderFiles(){const v=view.files;if(!v)return;
-  const md=document.querySelector('#overlay .modal.files');const sc=md?md.scrollTop:0;
-  if(!cloudOn()){showModal(`<div class="row" style="justify-content:space-between"><h3>Fichiers InDesign</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div><p class="muted">Connectez-vous à l'espace en ligne pour relier les fichiers InDesign à vos projets.</p>`,'wide files');return}
-  let list=[...books.values()].map(normBook);if(v.book)list=list.filter(b=>b.id===v.book);
-  list.sort((a,z)=>(inCreation(z)-inCreation(a))||(pjIssues(z).length-pjIssues(a).length)||(z.year-a.year)||a.title.localeCompare(z.title));
-  const panel=pjPanelOn();const fixN=pjFixCount();
-  const fixable=[...books.values()].filter(b=>inCreation(b)&&pjDoc(b,'livre'));
-  const row=b=>{const is=pjIssues(b);const cr=inCreation(b);const nt=pjTodos(b).filter(t=>!t.done).length;
-    return `<section class="pj ${is.some(i=>i.k==='nolivre')?'bad':''}"><div class="pj-h"><a href="#livre-${esc(b.id)}" data-act="close-overlay">${esc(b.title)}</a><span class="pill ${cr?'ok':''}">${cr?'en création':'en conception'}</span>${isShared(b)?'<span class="pill">partagé</span>':''}${nt?`<span class="pill">${nt} note${nt>1?'s':''} à faire</span>`:''}</div>
-      ${is.filter(i=>i.k==='nolivre').map(i=>`<p class="pj-issue">${esc(i.msg)}</p>`).join('')}${pjFileLine(b,'mep')}${pjFileLine(b,'livre')}</section>`};
-  const cr=list.filter(b=>inCreation(b)),co=list.filter(b=>!inCreation(b));
-  showModal(`<div class="row" style="justify-content:space-between"><h3>Fichiers InDesign des projets</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>
-    <p class="small muted" style="margin:0">Un projet = un fichier de conception « Mon projet - MEP » et un fichier livre « Mon projet ». Chacun est relié au projet à la main, depuis le panneau moodbook d'InDesign (version 1.1 ou plus) : un fichier ne peut appartenir qu'à un seul projet, et une copie est reconnue comme telle.</p>
-    ${PJ.ok===false?`<p class="err">Les fichiers reliés ne sont pas encore installés dans Supabase : lancez le script <b>supabase-projets.sql</b> (SQL Editor), puis rechargez la page.</p>`:''}
-    <div class="pj-panel ${panel?'on':''}"><i></i>${panel?`Panneau InDesign connecté${panel.doc?` · ${esc(panel.doc)} ouvert`:''}`:'Panneau InDesign non détecté : ouvrez InDesign et le panneau moodbook (Fenêtre › Extensions › moodbook). Les demandes d\'ouverture l\'attendront.'}</div>
-    ${fixN&&!v.book?`<div class="pj-fix"><b>Synchronisation corrective</b><span>${fixN} projet${fixN>1?'s':''} en création ${fixN>1?'n\'ont':'n\'a'} pas de fichier livre relié. Pour chacun : ouvrez son document dans InDesign, confirmez dans le panneau (« Oui, c'est le fichier livre de… ») ; le panneau remet alors d'accord le site et le document. Si un document est une copie d'un autre projet, choisissez « détacher » puis reliez-le au bon projet.</span></div>`:''}
-    ${fixable.length>1&&!v.book?`<div class="row"><button class="btn" data-act="pj-all">Ouvrir et resynchroniser les ${fixable.length} projets en création</button></div>`:''}
-    ${v.book?`<div class="row"><button class="btn ghost sm" data-act="pj-files">Voir tous les projets</button></div>`:''}
-    ${cr.length?`${v.book?'':'<h4 class="pj-g">En création</h4>'}${cr.map(row).join('')}`:''}
-    ${co.length?`${v.book?'':'<h4 class="pj-g">En conception</h4>'}${co.map(row).join('')}`:''}`,'wide files');
-  const nm=document.querySelector('#overlay .modal.files');if(nm&&sc)nm.scrollTop=sc;
-}
-async function pjPatch(b,role,patch){const r=pjDoc(b,role);if(!r)return;Object.assign(r,patch);renderFiles();
-  const {error}=await CLOUD.sb.from('project_docs').update(patch).eq('owner',r.owner).eq('book_id',r.book_id).eq('role',role);if(error)toast('Envoi impossible : '+error.message)}
-function pjOpen(b,role,mode){return pjPatch(b,role,{open_req:new Date().toISOString(),open_mode:mode,open_for:String(CLOUD.user.email||'').toLowerCase(),open_err:null})}
 // Notes / à faire
 // Rédaction: bottom strip (like « Sans page ») with the planche navigation and the notes of the pages shown
 function renderRbar(){
@@ -2149,10 +1889,10 @@ function renderRbar(){
   const pg=view.rnPage&&pages.includes(view.rnPage)?view.rnPage:(selStory?selStory.page:pages[0]);
   const notes=cloudOn()&&PJ.ok===true?pjTodos(b).filter(t=>!t.done&&pages.includes(t.page)):[];const tg=view.tdTarget||'site';
   const notesHtml=cloudOn()&&PJ.ok===true?`<span class="pool-t">Notes <b class="mono">${notes.length}</b></span>
-    <div class="pool-list">${notes.map(t=>`<label class="nchip ${t.target==='indesign'?'id':''}" title="${esc(t.text)}${t.by_name?' · '+esc(t.by_name):''}"><input type="checkbox" data-todo="${esc(t.id)}" aria-label="Fait"><b>p. ${t.page}</b>${esc(t.text)}${t.target==='indesign'?'<i>InDesign</i>':''}</label>`).join('')}</div>
+    <div class="pool-list">${notes.map(t=>`<label class="nchip" title="${esc(t.text)}${t.by_name?' · '+esc(t.by_name):''}"><input type="checkbox" data-todo="${esc(t.id)}" aria-label="Fait"><b>p. ${t.page}</b>${esc(t.text)}</label>`).join('')}</div>
     <form class="rnote" id="rnote-form"><select class="f sm" id="rn-page" aria-label="Page de la note">${pages.map(p=>`<option value="${p}" ${p===pg?'selected':''}>p. ${p}</option>`).join('')}</select>
       <input class="f sm" id="rn-text" placeholder="Noter quelque chose à faire sur cette page…" autocomplete="off" value="${esc(view.rnDraft||'')}">
-      <span class="seg sm" role="group" aria-label="À faire"><button type="button" data-act="td-target" data-t="site" aria-pressed="${tg==='site'}">Site</button><button type="button" data-act="td-target" data-t="indesign" aria-pressed="${tg==='indesign'}">InDesign</button></span>
+      
       <button class="btn sm primary" type="submit">Noter</button></form>`:'<span style="flex:1"></span>';
   el.innerHTML=`<div class="pool rstrip"><div class="wrap">
     <div class="rnav"><button class="btn sm" data-act="rk-step" data-d="-1" aria-label="Planche précédente">‹</button><select class="f sm" id="rk-sel" data-act="rk-sel" aria-label="Planche">${opts}</select><button class="btn sm" data-act="rk-step" data-d="1" aria-label="Planche suivante">›</button>
@@ -2162,20 +1902,18 @@ function renderRbar(){
 }
 function renderNotes(b){
   if(!cloudOn())return `<div class="panel emptystate"><h2>Notes</h2><p class="muted">Les notes sont enregistrées dans l'espace en ligne : connectez-vous pour les utiliser.</p></div>`;
-  if(PJ.ok===false)return `<div class="panel emptystate"><h2>Notes</h2><p class="err">Les notes ne sont pas encore installées dans Supabase : lancez le script supabase-projets.sql, puis rechargez la page.</p></div>`;
+  if(PJ.ok===false)return `<div class="panel emptystate"><h2>Notes</h2><p class="err">Les notes ne sont pas encore installées dans Supabase : rechargez la page dans un instant.</p></div>`;
   const all=pjTodos(b);const tg=view.tdTarget||'site';
   const item=t=>`<div class="todo ${t.done?'done':''}"><input type="checkbox" data-todo="${esc(t.id)}" ${t.done?'checked':''} aria-label="Fait">
     <div class="td-b"><input class="td-in" data-tdedit="${esc(t.id)}" value="${esc(t.text)}" aria-label="Note">
       <span class="small muted">${t.page?`<button class="linkish" data-act="td-go" data-page="${t.page}">p. ${t.page}</button> · `:''}${esc(t.by_name||'')}${t.created_at?' · '+fmtVer(t.created_at):''}${t.done&&t.done_by?` · fait par ${esc(t.done_by)}${t.done_at?' '+fmtVer(t.done_at):''}`:''}</span></div>
-    <button class="icon-btn sm" data-act="td-move" data-id="${esc(t.id)}" title="${t.target==='indesign'?'Passer en note pour le site':'Passer en note pour InDesign'}">${t.target==='indesign'?'→ Site':'→ InDesign'}</button>
     <button class="icon-btn sm" data-act="td-del" data-id="${esc(t.id)}" title="Supprimer">${I_TRASH}</button></div>`;
-  const col=(target,title,sub)=>{const open=all.filter(t=>t.target===target&&!t.done);return `<div class="panel td-col"><div class="td-h"><b>${title}</b><span class="count">${open.length}</span></div><p class="small muted" style="margin:0 0 6px">${sub}</p>${open.map(item).join('')||'<p class="small muted">Rien à faire.</p>'}</div>`};
+  const col=(title,sub)=>{const open=all.filter(t=>!t.done);return `<div class="panel td-col"><div class="td-h"><b>${title}</b><span class="count">${open.length}</span></div><p class="small muted" style="margin:0 0 6px">${sub}</p>${open.map(item).join('')||'<p class="small muted">Rien à faire.</p>'}</div>`};
   const done=all.filter(t=>t.done);
   return `<div class="notes">
-    <form class="panel td-add" id="todo-form"><input class="f" id="td-text" placeholder="Nouvelle note : dernière étape avant l'impression, modification à faire dans InDesign…" autocomplete="off">
-      <div class="seg" role="group" aria-label="À faire"><button type="button" data-act="td-target" data-t="site" aria-pressed="${tg==='site'}">Sur le site</button><button type="button" data-act="td-target" data-t="indesign" aria-pressed="${tg==='indesign'}">Dans InDesign</button></div>
+    <form class="panel td-add" id="todo-form"><input class="f" id="td-text" placeholder="Nouvelle note : dernière étape avant l'impression, retouche à faire…" autocomplete="off">
       <input class="f mini mono" id="td-page" type="number" min="1" max="${b.pageCount}" placeholder="p." aria-label="Page (facultatif)"><button class="btn primary" type="submit">Ajouter</button></form>
-    <div class="td-cols">${col('site','À faire sur le site','Dernières étapes de finalisation du livre sur le site.')}${col('indesign','À faire dans InDesign','Visibles et cochables dans le panneau moodbook d\'InDesign.')}</div>
+    <div class="td-cols">${col('À faire','Ce qu\'il reste à faire sur ce livre.')}</div>
     ${done.length?`<div class="panel td-col"><button class="linkish" data-act="td-showdone">${view.tdDone?'Masquer':'Afficher'} les ${done.length} note${done.length>1?'s':''} terminée${done.length>1?'s':''}</button>${view.tdDone?done.map(item).join(''):''}</div>`:''}</div>`;
 }
 async function tdPatch(b,id,patch){const t=pjTodos(b).find(x=>x.id===id);if(!t)return;Object.assign(t,patch,{updated_at:new Date().toISOString()});softRender();
@@ -2396,6 +2134,8 @@ document.addEventListener('click',async ev=>{
       if(t.dataset.mode)view.cdfMode=t.dataset.mode;view.tab=t.dataset.tab;view.sel.clear();view.plpick=null;if(view.tab!=='redac'&&view.rfs){view.rfs=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}render();
       if(view.tab==='redac')scrollUnderTabs('redac');else if(view.tab==='cdf'&&view.cdfMode==='photos')scrollUnderTabs('split');break;
     case 'atelier':openAtelier(b);break;
+    case 'cl-close':remember(b);b.closed={at:new Date().toISOString(),by:myName()};save(b);toastUndo('Conception clôturée : le chemin de fer est figé.');break;
+    case 'cl-open':if(view.armed==='reopen'){view.armed=null;remember(b);delete b.closed;save(b);toast('Conception rouverte.')}else arm('reopen');break;
     case 'cdfmode':switchCdf(t.dataset.mode);break;
     case 'setpages':b.pageCount=+t.dataset.n;save(b);break;
     case 'page':{if(t.tagName!=='BUTTON')return;const p=+t.dataset.page;
@@ -2425,11 +2165,11 @@ document.addEventListener('click',async ev=>{
     case 'cloud-retry':clearTimeout(CLOUD.retryT);if(CLOUD.down)CLOUD.down.msg='nouvel essai…';render();cloudStart();break;
     case 'fonts':openFonts();break;
     case 'font-del':{const v=view.fonts;if(!v)break;if(v.armed!==t.dataset.id){v.armed=t.dataset.id;renderFonts();break}fontsDel(t.dataset.id);break}
-    case 'fidelity':openFidelity();break;
     case 'fid-go':{const p=+t.dataset.page;closeOverlay();view.tab='redac';view.rfocus=false;view.rk=spreadKeyOf(p);view.rsel=null;render();break}
     case 'my-pass':openMyPass();break;
     case 'my-profile':openProfile();break;
     case 'pk-in':pkSignIn();break;
+    case 'theme':{document.documentElement.dataset.theme=t.dataset.t;try{localStorage.setItem('mb-theme',t.dataset.t)}catch(e){}const v=view.profile;if(v){v.name=document.getElementById('pf-name').value;renderProfile()}break}
     case 'prof-hue':{const v=view.profile;if(v){v.hue=+t.dataset.h;v.name=document.getElementById('pf-name').value;renderProfile()}break}
     case 'pk-add':{const v=view.profile;if(!v||v.busy)break;v.busy=true;v.pkErr='';renderProfile();try{await pkRegister();toast('Connexion rapide activée sur cet appareil')}catch(e){v.pkErr=e.message}v.busy=false;await profPasskeys();break}
     case 'pk-del':{const v=view.profile;if(!v)break;const id=t.dataset.id;if(v.armed!==id){v.armed=id;renderProfile();break}v.armed=null;
@@ -2442,38 +2182,14 @@ document.addEventListener('click',async ev=>{
     case 'acct-disable':acctDo('disable',t.dataset.id);break;
     case 'acct-enable':acctDo('enable',t.dataset.id);break;
     case 'acct-del':{const id=t.dataset.id;if(view.accounts.armed!==id){view.accounts.armed=id;renderAccounts();setTimeout(()=>{if(view.accounts&&view.accounts.armed===id){view.accounts.armed=null;renderAccounts()}},5000);break}view.accounts.armed=null;await acctDo('delete',id);break}
-    case 'diag':{const c=crOf(b);if(!c)break;const imgs={};for(const pg of c.data.pages||[])if(pg.img&&captures[crImg(b,pg.img)])imgs[pg.img]=captures[crImg(b,pg.img)];
-      const out={app:'moodbook-diagnostic',site:MB_VERSION,at:new Date().toISOString(),book:{id:b.id,title:b.title,pageCount:b.pageCount,photoRoot:b.photoRoot||'',folders:(b.photoFolders||[]).map(f=>f.name)},
-        files:['mep','livre'].map(r=>pjDoc(b,r)).filter(Boolean).map(({open_req,open_for,...r})=>r),creation:c.data,
-        blocks:[...c.rows.values()].map(r=>({bid:r.bid,kind:r.kind,page:r.page,data:r.data,rev:r.rev,src:r.src,committed:r.committed,deleted:r.deleted})),
-        imgErr:CR.imgErr||'',imgLoading:CR.imgLoading||0,missingPreviews:(c.data.pages||[]).filter(pg=>!pg.img||!captures[crImg(b,pg.img)]).map(pg=>pg.n),previews:imgs};
-      const name='diagnostic-'+(b.title||b.id).replace(/[^\w\u00C0-\u017F -]+/g,'').trim().replace(/\s+/g,'-')+'.json';
-      offerFile(name,new Blob([JSON.stringify(out)],{type:'application/json'}),'',name);toast('Diagnostic téléchargé : '+name);break}
-    case 'pj-files':view.menu=false;openFiles(t.dataset.book||null);break;
-    case 'pj-open':{const bk=books.get(t.dataset.book);if(bk){await pjOpen(bk,t.dataset.role,t.dataset.mode);toast(pjPanelOn()?'Demande envoyée au panneau InDesign':'Demande enregistrée : elle sera traitée dès que le panneau moodbook sera ouvert dans InDesign')}break}
-    case 'pj-all':{for(const bk of [...books.values()].filter(x=>inCreation(x)&&pjDoc(x,'livre')))await pjOpen(bk,'livre','fix');toast('Demandes envoyées : chaque document est resynchronisé quand il passe au premier plan dans InDesign');break}
-    case 'pj-cancel':{const bk=books.get(t.dataset.book);if(bk)await pjPatch(bk,t.dataset.role,{open_req:null,open_mode:null,open_for:null});break}
-    case 'pj-copy':{const bk=books.get(t.dataset.book);const r=pjDoc(bk,t.dataset.role);if(r){try{await navigator.clipboard.writeText(r.path||'');toast('Emplacement copié')}catch(e){toast(r.path||'')}}break}
-    case 'pj-unlink':{const bk=books.get(t.dataset.book);const k=t.dataset.role+'|'+t.dataset.book;if(!bk)break;
-      if(view.files.armed!==k){view.files.armed=k;renderFiles();setTimeout(()=>{if(view.files&&view.files.armed===k){view.files.armed=null;renderFiles()}},4000);break}
-      const r=pjDoc(bk,t.dataset.role);view.files.armed=null;if(!r)break;const {error}=await CLOUD.sb.from('project_docs').delete().eq('owner',r.owner).eq('book_id',r.book_id).eq('role',r.role);
-      if(error){toast('Impossible de délier : '+error.message);break}PJ.docs.delete(pjKey(r.owner,r.book_id,r.role));renderFiles();softRender();toast(`« ${r.name} » n'est plus relié à « ${bk.title} »`);break}
-    case 'td-target':{const inStrip=!!t.closest('.rstrip');view.tdTarget=t.dataset.t;render();document.getElementById(inStrip?'rn-text':'td-text')?.focus();break}
     case 'td-showdone':view.tdDone=!view.tdDone;render();break;
     case 'td-go':{const p=+t.dataset.page;view.tab='redac';view.rk=spreadKeyOf(p);view.rsel=null;render();scrollUnderTabs('redac');break}
     case 'td-del':{const tt=pjTodos(b).find(x=>x.id===t.dataset.id);if(!tt)break;const k=tt.owner+'|'+tt.book_id;PJ.todos.set(k,pjTodos(b).filter(x=>x.id!==tt.id));render();
       const {error}=await CLOUD.sb.from('project_todos').delete().eq('owner',tt.owner).eq('book_id',tt.book_id).eq('id',tt.id);if(error){pjPutTodo(tt);render();toast('Suppression impossible : '+error.message)}else toast('Note supprimée');break}
-    case 'td-move':{const tt=pjTodos(b).find(x=>x.id===t.dataset.id);if(tt)tdPatch(b,tt.id,{target:tt.target==='indesign'?'site':'indesign'});break}
     case 'share-del':{const em=t.dataset.email;try{await CLOUD.sb.from('book_shares').delete().eq('owner',myId()).eq('book_id',view.share.book).eq('email',em);view.share.list=view.share.list.filter(x=>x.email!==em)}catch(e){toast('Retrait impossible pour le moment.')}renderShare();break}
-    case 'rc-mine':resolveReconcile('mine');break;
-    case 'rc-theirs':resolveReconcile('theirs');break;
-    case 'rc-both':resolveReconcile('both');break;
     case 'pl-lock':{const l=b.pl.find(x=>x.id===t.dataset.pl);if(l){l.locked=!l.locked;save(b)}break}
     case 'pl-del':{const id=t.dataset.pl;if(view.armed==='pl:'+id){view.armed=null;remember(b);b.pl=b.pl.filter(l=>l.id!==id);for(const k in b.pageLay)if(b.pageLay[k]===id)delete b.pageLay[k];save(b);toastUndo('Mise en page supprimée')}else arm('pl:'+id);break}
     case 'mep-src-del':{const src=t.dataset.src;if(view.armed==='src:'+src){view.armed=null;remember(b);const ids=new Set(b.pl.filter(l=>l.src===src).map(l=>l.id));b.pl=b.pl.filter(l=>!ids.has(l.id));for(const k in b.pageLay)if(ids.has(b.pageLay[k]))delete b.pageLay[k];if(b.mepSrc)delete b.mepSrc[src];save(b);toastUndo(`« ${src} » retiré du livre`)}else arm('src:'+src);break}
-    case 'mep-pick':{const i=document.getElementById('mepdir');i.value='';i.click();break}
-    case 'mep-script':offerFile(MEP_SCRIPT_NAME,'\uFEFF'+MEP_JSX,MEP_JSX);break;
-    case 'mep-force':{const pnd=view.mepPending;view.mepPending=null;closeOverlay();const bk=pnd&&books.get(pnd.book);if(bk)importMep(bk,pnd.files,true);break}
     case 'goto-page':{const p=+t.dataset.page;view.tab='cdf';view.cdfMode='plan';view.sel=new Set([p]);render();document.querySelector('.pg.sel')?.scrollIntoView({block:'center',behavior:'smooth'});break}
     case 'rsel':{view.rsel=t.dataset.tk;view.plpick=null;if(view.rfocus){view.fxKeep=document.getElementById('fx-text')?.scrollTop??null;const sp=spreadStories(b,view.rk).some(x=>x.tkey===view.rsel)?null:allStories(b).find(x=>x.tkey===view.rsel);if(sp)view.rk=spreadKeyOf(sp.page)}render();setTimeout(()=>{const el=document.getElementById('red-ed');if(el&&el.isContentEditable){el.focus();const r=document.createRange();r.selectNodeContents(el);r.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(r)}},0);break}
     case 'r-unsel':view.rsel=null;render();break;
@@ -2567,9 +2283,6 @@ document.addEventListener('click',async ev=>{
       else extendEvent(b,id,q);break}
     case 'unassign':{ev.stopPropagation();const k=t.dataset.key;b.assign[k].splice(+t.dataset.idx,1);if(!b.assign[k].length)delete b.assign[k];save(b);break}
     case 'export-csv':{const csv=buildCsv(b);offerFile(`${b.title} - photos par double page.csv`,csv,csv);break}
-    case 'export-indd':{const jsx=buildJsx(b);const readme=['Placement des photos et des textes dans InDesign','','1. Décompressez ce dossier.','2. Ouvrez le document InDesign du livre.','3. Fenêtre > Utilitaires > Scripts. Clic droit sur « Utilisateur » > Faire apparaître dans le Finder (ou l\'Explorateur).','4. Copiez placer_photos_textes.jsx dans ce dossier, puis double-cliquez dessus dans le panneau Scripts.','','Le script cherche les photos à partir du dossier du document InDesign (le même que celui choisi dans l\'Atelier : « '+(b.photoRoot||'')+' »).','S\'il ne les trouve pas, il vous demande de sélectionner ce dossier.','Les photos vont dans les blocs image vides (ou contenant encore l\'image témoin de la MEP) : chacune dans le bloc choisi dans l\'application, sinon de haut en bas puis de gauche à droite.','Les textes rédigés se versent dans les blocs texte de chaque page (même ordre de lecture), en gardant la mise en forme de la maquette.','Chaque placement s\'annule en une seule fois avec Édition > Annuler.',''].join('\r\n');
-      const zip=makeZip([{name:'placer_photos_textes.jsx',data:jsx},{name:'assignations.csv',data:buildCsv(b)},{name:'LISEZMOI.txt',data:'﻿'+readme}]);
-      offerFile(`${b.title} - InDesign.zip`,zip,jsx,'placer_photos_textes.jsx');break}
     case 'lb-prev':openLightbox(lightbox.i-1);break;
     case 'lb-next':openLightbox(lightbox.i+1);break;
     case 'lb-add':{const i=lightbox.i;assignPhotos(b,view.active,[t.dataset.path]);save(b);toast('Ajoutée à '+spreadLabel(b,view.active));openLightbox(i+1);break}
@@ -2604,7 +2317,6 @@ document.getElementById('laydir').addEventListener('change',e=>{if(e.target.file
 document.getElementById('photodir').addEventListener('change',async e=>{const files=e.target.files;if(!files.length)return;const pf=view.pendingFolder||{book:view.id,mode:'add'};view.pendingFolder=null;
   const b=books.get(pf.book);if(!b)return;const first=(files[0].webkitRelativePath||files[0].name).split('/');const name=first.length>1?first[0]:'Photos';
   const id=registerFolder(b,name,pf.mode,pf.fid);ensureLibFor(b);await loadFolderFiles(b,id,files)});
-document.getElementById('mepdir').addEventListener('change',e=>{const b=cur();if(b&&e.target.files.length)importMep(b,e.target.files)});
 document.getElementById('impfile').addEventListener('change',e=>{if(e.target.files[0])importFile(e.target.files[0])});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='font-up'){if(t.files&&t.files.length)fontsUpload([...t.files]);return}
@@ -2670,7 +2382,6 @@ document.addEventListener('drop',async e=>{
   const z=dropTarget(e);if(!z){document.body.classList.remove('dragging-del');if(e.target.closest&&e.target.closest('main'))e.preventDefault();return}
   e.preventDefault();z.classList.remove('over');document.body.classList.remove('dragging-del','dragging-ph');const b=cur();const d=drag;drag=null;if(!b)return;
   const type=z.dataset.drop;
-  if(type==='mepdir'){const ents=dropEntries(e.dataTransfer);const fl=[...(e.dataTransfer.files||[])];(ents.length?entriesFiles(ents):Promise.resolve(fl)).then(f=>importMep(b,f)).catch(()=>toast("Le dossier n'a pas pu être lu."));return}
   if(d&&d.k==='plpair'&&(type==='spread'||type==='pgl'||type==='pgmove')){const key=type==='spread'?+z.dataset.key:spreadKeyOf(+z.dataset.page);setPair(b,key,plPairs(b).find(x=>x.k===d.pk));return}
   if(type==='pgl'||(type==='pgmove'&&d&&d.k==='playout')){let T=+z.dataset.page;
     if(z.classList.contains('wide')){const r=z.getBoundingClientRect();if(e.clientX>r.left+r.width/2)T=T+1}
@@ -2770,12 +2481,12 @@ document.addEventListener('submit',e=>{
     (async()=>{const {error}=await CLOUD.sb.auth.updateUser({password:a});if(error){v.err=error.message}else{v.ok=true}renderMyPass()})();return}
   if(f.id==='rnote-form'){const b=cur();if(!b||!cloudOn())return;const i=document.getElementById('rn-text');const text=i.value.trim();if(!text){i.focus();return}
     const pg=parseInt(document.getElementById('rn-page').value,10);view.rnPage=pg;
-    const row={owner:ownerOf(b),book_id:b.id,id:uid('t'),text,target:view.tdTarget||'site',page:pg>0?pg:null,by_name:myName(),created_at:new Date().toISOString()};
+    const row={owner:ownerOf(b),book_id:b.id,id:uid('t'),text,target:'site',page:pg>0?pg:null,by_name:myName(),created_at:new Date().toISOString()};
     pjPutTodo(row);i.value='';view.rnDraft='';render();setTimeout(()=>document.getElementById('rn-text')?.focus(),0);toast(`Note ajoutée pour la page ${pg}`);
     (async()=>{const {created_at,...ins}=row;const {error}=await CLOUD.sb.from('project_todos').insert(ins);if(error){const k=row.owner+'|'+row.book_id;PJ.todos.set(k,(PJ.todos.get(k)||[]).filter(x=>x.id!==row.id));render();toast('Note non enregistrée : '+error.message)}})();return}
   if(f.id==='todo-form'){const b=cur();if(!b||!cloudOn())return;const text=document.getElementById('td-text').value.trim();if(!text){document.getElementById('td-text').focus();return}
     const pg=parseInt(document.getElementById('td-page').value,10);
-    const row={owner:ownerOf(b),book_id:b.id,id:uid('t'),text,target:view.tdTarget||'site',page:pg>0?pg:null,by_name:myName(),created_at:new Date().toISOString()};
+    const row={owner:ownerOf(b),book_id:b.id,id:uid('t'),text,target:'site',page:pg>0?pg:null,by_name:myName(),created_at:new Date().toISOString()};
     pjPutTodo(row);render();setTimeout(()=>document.getElementById('td-text')?.focus(),0);
     (async()=>{const {created_at,...ins}=row;const {error}=await CLOUD.sb.from('project_todos').insert(ins);if(error){const k=row.owner+'|'+row.book_id;PJ.todos.set(k,(PJ.todos.get(k)||[]).filter(x=>x.id!==row.id));render();toast('Note non enregistrée : '+error.message)}})();return}
   if(f.id==='ver-form'){const bk=books.get(view.id);if(!bk)return;const name=document.getElementById('ver-name').value.trim()||'Version manuelle';addVersion(bk.id,strip(bk),name,false);toast('Version enregistrée');return}
@@ -2785,7 +2496,7 @@ document.addEventListener('submit',e=>{
     if(pages<4||pages%4){const lo=Math.max(4,Math.floor(pages/4)*4),hi=Math.max(4,Math.ceil(pages/4)*4);view.newErr=`Le nombre de pages doit être un multiple de 4 : essayez ${lo===hi?lo:lo+' ou '+hi}.`;render();return}
     const id=uid('b');const nb=normBook({id,title,year:+year,pageCount:pages,order:books.size,useTypes:false});
     view.showNew=false;view.newErr='';view.newDraft=null;save(nb);location.hash='#livre-'+id;
-    setTimeout(()=>showModal(`<h3>Dossier des photos de « ${esc(title)} »</h3><p class="muted small" style="margin:0">Choisissez le dossier où se trouvent les photos de ce livre (et le fichier InDesign). Vous pourrez en ajouter d'autres, le changer ou le retirer plus tard dans Visuel.</p><div class="row"><button class="btn primary" data-act="folder-add">${I_FOLDER} Choisir le dossier</button><button class="btn ghost" data-act="folder-later">Plus tard</button></div>`),60);return}
+    setTimeout(()=>showModal(`<h3>Dossier des photos de « ${esc(title)} »</h3><p class="muted small" style="margin:0">Choisissez le dossier où se trouvent les photos de ce livre. Vous pourrez en ajouter d'autres, le changer ou le retirer plus tard dans Visuel.</p><div class="row"><button class="btn primary" data-act="folder-add">${I_FOLDER} Choisir le dossier</button><button class="btn ghost" data-act="folder-later">Plus tard</button></div>`),60);return}
   if(f.id==='add-ev'){const name=document.getElementById('ae-name').value.trim();if(!name)return;b.events.push({id:uid('e'),name,photos:parseInt((document.getElementById('ae-ph')||{}).value)||0,hue:nextHue(b)});save(b);setTimeout(()=>document.getElementById('ae-name')?.focus(),0);return}
   if(f.id==='sel-new'){const name=document.getElementById('sel-new-name').value.trim();if(!name){toast("Écrivez le texte de l'événement.");return}
     const e={id:uid('e'),name,photos:0,hue:nextHue(b)};b.events.push(e);for(const p of view.sel)b.pages[p]=e.id;dropOrphans(b);const n=view.sel.size;view.sel.clear();save(b);toast(`Événement créé sur ${n} page${n>1?'s':''}`);return}
@@ -2803,7 +2514,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{const t=e.target;const k=t&&t.dataset&&t.dataset.pact;if(!k||!view.accounts)return;
   if(k==='acct-mode')acctDo('profile',t.dataset.id,{mode:t.value}).then(r=>{if(r)toast('Interface enregistrée')});
   if(k==='acct-name')acctDo('profile',t.dataset.id,{name:t.value.trim()}).then(r=>{if(r)toast('Nom enregistré')})});
-window.__atelier={idb:IDB,importMep,planMove,extendEvent,makeZip,buildJsx,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
+window.__atelier={idb:IDB,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
 document.getElementById('restorepick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books))throw 0;
     for(const bk of d.books){const nb=normBook(bk);const old=books.get(nb.id);if(old)record(old,strip(nb));else record(nb,strip(nb));books.set(nb.id,nb);baseline(nb);
