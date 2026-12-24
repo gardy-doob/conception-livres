@@ -228,6 +228,7 @@ async function cloudStart(){
     if(last&&last!==CLOUD.user.id){const ids=[...books.keys()];books.clear();versions=[];CLOUD.pending.clear();try{savePending()}catch(e){}if(IDB.ok)ids.forEach(id=>idbDel('book:'+id).catch(()=>{}))}
     try{localStorage.setItem('mb-owner',CLOUD.user.id)}catch(e){}
     loadPending();
+    await profLoad();
     let rows;try{rows=await selectAll('books','id,data,updated_at,user_id')}catch(e){rows=await selectAll('books','id,data,updated_at')}
     const remote=new Map();for(const r of rows){const mine=!r.user_id||r.user_id===CLOUD.user.id;if(!remote.has(r.id)||mine)remote.set(r.id,r)}
     if(!rows.length&&books.size){for(const id of books.keys())CLOUD.pending.set(id,'put');toast(`Vos ${books.size} livres sont envoyés dans votre espace en ligne`)}
@@ -256,6 +257,7 @@ async function cloudStart(){
         .on('postgres_changes',{event:'*',schema:'public',table:'book_presence'},crOnPresence)
         .on('postgres_changes',{event:'*',schema:'public',table:'project_docs'},pjOnDoc)
         .on('postgres_changes',{event:'*',schema:'public',table:'project_todos'},pjOnTodo)
+        .on('postgres_changes',{event:'*',schema:'public',table:'profiles'},pl=>{const r=pl.new&&pl.new.id?pl.new:null;if(!r)return;PROF.all.set(r.id,r);if(r.id===myId())PROF.me=r;softRender();if(view.profile)renderProfile()})
         .on('postgres_changes',{event:'*',schema:'public',table:'creations'},pl=>{if(pl.new&&pl.new.book_id)crTake(pl.new).then(()=>softRender())})
         .on('postgres_changes',{event:'*',schema:'public',table:'creation_images'},pl=>{const r=pl.new;const b=r&&books.get(r.book_id);if(b&&r.data){const k=crImg(b,r.key);captures[k]=r.data;if(IDB.ok)idbPut('cap:'+k,r.data).catch(()=>{});softRender()}})
         .on('postgres_changes',{event:'*',schema:'public',table:'book_versions',filter:'user_id=eq.'+CLOUD.user.id},pl=>{
@@ -278,7 +280,7 @@ async function cloudStart(){
 }
 async function cloudInit(){
   if(!cloudConfigured())return;
-  CLOUD.sb=window.supabase.createClient(CLOUD.cfg.supabaseUrl,CLOUD.cfg.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'cdf-auth'}});
+  CLOUD.sb=window.supabase.createClient(CLOUD.cfg.supabaseUrl,CLOUD.cfg.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'cdf-auth',experimental:{passkey:true}}});
   try{const {data}=await CLOUD.sb.auth.getSession();CLOUD.user=data.session?data.session.user:null}catch(e){}
   CLOUD.checked=true;
   CLOUD.sb.auth.onAuthStateChange((ev,sess)=>{const u=sess?sess.user:null;const changed=(u&&u.id)!==(CLOUD.user&&CLOUD.user.id);CLOUD.user=u;if(changed){if(u)cloudStart();else{if(CLOUD.channel){CLOUD.sb.removeChannel(CLOUD.channel);CLOUD.channel=null}forgetAccount();setSaved('');render()}}});
@@ -286,7 +288,7 @@ async function cloudInit(){
 }
 function forgetAccount(){
   const ids=[...books.keys()];books.clear();versions=[];CR.byBook.clear();PJ.docs.clear();PJ.todos.clear();CLOUD.pending.clear();try{savePending()}catch(e){}
-  if(IDB.ok){ids.forEach(id=>idbDel('book:'+id).catch(()=>{}));}loaded=false;view.files=null;view.accounts=null;location.hash='#avancement';
+  if(IDB.ok){ids.forEach(id=>idbDel('book:'+id).catch(()=>{}));}loaded=false;view.files=null;view.accounts=null;view.profile=null;PROF.me=null;PROF.all.clear();PROF.pk=null;location.hash='#avancement';
 }
 const genPass=()=>{const a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';const r=crypto.getRandomValues(new Uint32Array(12));return [...r].map(x=>a[x%a.length]).join('').replace(/(.{4})(?!$)/g,'$1-')};
 async function acctCall(body){const {data,error}=await CLOUD.sb.functions.invoke('comptes',{body});
@@ -295,12 +297,13 @@ async function acctCall(body){const {data,error}=await CLOUD.sb.functions.invoke
 async function openAccounts(){view.menu=false;view.accounts={list:null,err:'',msg:'',draft:{email:'',password:genPass()},armed:null,shown:null};renderAccounts();
   try{view.accounts.list=(await acctCall({action:'list'})).users}catch(e){view.accounts.err=e.message}renderAccounts()}
 function renderAccounts(){const v=view.accounts;if(!v)return;const me=myId();
-  const row=u=>{const arm=v.armed===u.id;return `<div class="acct ${u.disabled?'off':''}"><div class="acct-n"><b>${esc(u.email)}</b><span class="small muted">créé ${u.created_at?fmtVer(u.created_at):'—'} · dernière connexion ${u.last_sign_in_at?fmtVer(u.last_sign_in_at):'jamais'}${u.disabled?' · <b class="err">désactivé</b>':''}${u.id===me?' · vous':''}</span>
+  const row=u=>{const arm=v.armed===u.id;return `<div class="acct ${u.disabled?'off':''}"><div class="acct-n"><span class="acct-who">${avatar(u,u.name||u.email)}<input class="f sm" data-pact="acct-name" data-id="${esc(u.id)}" value="${esc(u.name||'')}" placeholder="Nom affiché" aria-label="Nom affiché de ${esc(u.email)}"><b>${esc(u.email)}</b>${u.admin?'<span class="tag-admin">Administrateur</span>':''}</span><span class="small muted">créé ${u.created_at?fmtVer(u.created_at):'—'} · dernière connexion ${u.last_sign_in_at?fmtVer(u.last_sign_in_at):'jamais'}${u.disabled?' · <b class="err">désactivé</b>':''}${u.id===me?' · vous':''}</span>
     ${v.shown&&v.shown.id===u.id?`<span class="acct-pw">Nouveau mot de passe : <code>${esc(v.shown.password)}</code> <button class="btn ghost sm" data-act="acct-copy">Copier</button></span>`:''}</div>
-    <div class="acct-a">${u.id===me?'':`<button class="btn ghost sm" data-act="acct-pass" data-id="${esc(u.id)}">Nouveau mot de passe</button><button class="btn ghost sm" data-act="${u.disabled?'acct-enable':'acct-disable'}" data-id="${esc(u.id)}">${u.disabled?'Réactiver':'Désactiver'}</button><button class="btn ghost sm danger ${arm?'armed':''}" data-act="acct-del" data-id="${esc(u.id)}" title="Supprime le compte et les livres dont il est propriétaire">${arm?'Confirmer : compte et livres supprimés':'Supprimer'}</button>`}</div></div>`};
+    <div class="acct-a"><label class="small acct-mode" title="Expert : conception, chemin de fer, InDesign. Simple : pages, photos et textes seulement (l'interface simplifiée arrive avec la prochaine étape ; le choix est déjà enregistré).">Interface <select class="f sm" data-pact="acct-mode" data-id="${esc(u.id)}"><option value="expert" ${u.mode!=='simple'?'selected':''}>Expert</option><option value="simple" ${u.mode==='simple'?'selected':''}>Simple</option></select></label>${u.id===me?'':`<button class="btn ghost sm" data-act="acct-pass" data-id="${esc(u.id)}">Nouveau mot de passe</button><button class="btn ghost sm" data-act="${u.disabled?'acct-enable':'acct-disable'}" data-id="${esc(u.id)}">${u.disabled?'Réactiver':'Désactiver'}</button><button class="btn ghost sm danger ${arm?'armed':''}" data-act="acct-del" data-id="${esc(u.id)}" title="Supprime le compte et les livres dont il est propriétaire">${arm?'Confirmer : compte et livres supprimés':'Supprimer'}</button>`}</div></div>`};
   showModal(`<div class="row" style="justify-content:space-between"><h3>Comptes des utilisateurs</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>
-    <p class="small muted" style="margin:0">Personne ne peut créer de compte seul : vous créez chaque compte ici et transmettez l'adresse et le mot de passe à la personne. Elle pourra ensuite le changer (menu › Changer mon mot de passe). Pour qu'elle voie un livre, partagez-le avec son adresse (bouton Partager du livre).</p>
-    <form class="acct-new" id="acct-form" novalidate><input class="f" id="ac-email" type="email" placeholder="Adresse e-mail" autocomplete="off" value="${esc(v.draft.email)}">
+    <p class="small muted" style="margin:0">Personne ne peut créer de compte seul : vous créez chaque compte ici et transmettez l'adresse et le mot de passe à la personne. À sa première connexion, elle pourra activer Face ID, Touch ID ou une clé d'accès et changer son mot de passe (menu › Mon profil et ma connexion). Pour qu'elle voie un livre, partagez-le avec son adresse (bouton Partager du livre).</p>
+    <form class="acct-new" id="acct-form" novalidate><input class="f" id="ac-name" type="text" placeholder="Nom affiché" autocomplete="off" value="${esc(v.draft.name||'')}"><input class="f" id="ac-email" type="email" placeholder="Adresse e-mail" autocomplete="off" value="${esc(v.draft.email)}">
+      <select class="f" id="ac-mode" aria-label="Interface"><option value="expert" ${v.draft.mode!=='simple'?'selected':''}>Interface expert</option><option value="simple" ${v.draft.mode==='simple'?'selected':''}>Interface simple</option></select>
       <span class="acct-pwin"><input class="f mono" id="ac-pass" type="text" autocomplete="off" value="${esc(v.draft.password)}" aria-label="Mot de passe"><button class="btn ghost sm" type="button" data-act="acct-gen" title="Générer un autre mot de passe">↻</button></span>
       <button class="btn primary" type="submit">Créer le compte</button></form>
     ${v.msg?`<p class="small ok-msg" role="status" style="margin:0">${v.msg}</p>`:''}${v.err?`<p class="err small" role="alert" style="margin:0">${esc(v.err)}</p>`:''}
@@ -313,15 +316,87 @@ function renderMyPass(){const v=view.myPass;if(!v)return;
   showModal(`<div class="row" style="justify-content:space-between"><h3>Changer mon mot de passe</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>
     ${v.ok?`<p class="small" role="status">Mot de passe changé.</p>`:`<form class="grid" id="mypass-form" novalidate style="display:grid;gap:8px"><input class="f" id="mp-1" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (8 caractères min.)"><input class="f" id="mp-2" type="password" autocomplete="new-password" placeholder="Le même, une seconde fois"><button class="btn primary" type="submit">Enregistrer</button>${v.err?`<p class="err small" role="alert" style="margin:0">${esc(v.err)}</p>`:''}</form>`}`);
   setTimeout(()=>document.getElementById('mp-1')?.focus(),0)}
+/* ---- profiles and quick sign-in (Face ID, Touch ID, Windows Hello, security key: « passkeys ») ---- */
+const initials=n=>{const w=String(n||'').trim().split(/[\s._-]+/).filter(Boolean);return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase()};
+const avatar=(p,name)=>`<span class="avatar" style="--h:${(p&&Number.isFinite(+p.hue))?+p.hue:330}" aria-hidden="true">${esc(initials((p&&(p.display_name||p.name))||name))}</span>`;
+const MODES={expert:['Expert','Toutes les étapes : conception, chemin de fer, mises en page, InDesign.'],simple:['Simple','Les pages, les photos et les textes, sans les étapes de conception.']};
+async function profLoad(){if(!cloudOn())return;
+  try{const {data,error}=await CLOUD.sb.from('profiles').select('id,display_name,hue,mode,is_admin');if(error)throw error;
+    PROF.all=new Map((data||[]).map(p=>[p.id,p]));PROF.me=PROF.all.get(CLOUD.user.id)||null;PROF.ok=true}
+  catch(e){PROF.ok=false;PROF.me=null}}
+const pkSupported=()=>!!(window.PublicKeyCredential&&navigator.credentials&&CLOUD.sb&&CLOUD.sb.auth&&CLOUD.sb.auth.signInWithPasskey);
+// What this device calls it
+const pkLabel=()=>{const u=navigator.userAgent||'';return /iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)?'Face ID ou Touch ID':/Macintosh/.test(u)?'Touch ID':/Windows/.test(u)?'Windows Hello':/Android/.test(u)?'votre empreinte ou votre visage':"une clé d'accès"};
+const pkKnown=()=>{try{return localStorage.getItem('mb-pk')==='1'}catch(e){return false}};
+const pkMark=v=>{try{if(v)localStorage.setItem('mb-pk','1');else localStorage.removeItem('mb-pk')}catch(e){}};
+function pkErr(e){const c=String((e&&(e.code||e.error_code))||'');const m=String((e&&e.message)||e||'');
+  if(c==='passkey_disabled'||/passkey.*(disabled|not enabled)|not enabled.*passkey/i.test(m))return "La connexion par clé d'accès n'est pas encore activée pour moodbook : l'administrateur doit l'activer dans Supabase (Authentication › Passkeys).";
+  if(c==='webauthn_credential_not_found')return "Cette clé d'accès n'est pas, ou plus, reliée à un compte moodbook. Connectez-vous avec votre mot de passe.";
+  if(c==='webauthn_credential_exists'||/InvalidState/i.test(m+c))return "Cet appareil a déjà une clé d'accès pour ce compte.";
+  if(c==='too_many_passkeys')return "Ce compte a déjà le nombre maximum de clés d'accès : retirez-en une.";
+  if(c==='user_banned')return 'Ce compte est désactivé.';
+  if(/NotAllowed|not allowed|cancel|abort|timed out|timeout/i.test(m+c))return 'Demande annulée ou expirée.';
+  if(/SecurityError|relying party|rp ?id|origin/i.test(m+c))return "Cette adresse du site n'est pas autorisée pour les clés d'accès (réglage Supabase › Authentication › Passkeys).";
+  if(/does not support|not support/i.test(m))return "Ce navigateur ne gère pas les clés d'accès.";
+  return m||'Erreur inconnue.'}
+async function pkSignIn(){if(view.pkBusy)return;view.pkBusy=true;view.cloudMsg='Confirmez avec '+pkLabel()+'…';view.cloudErr=false;render();
+  let r;try{r=await CLOUD.sb.auth.signInWithPasskey()}catch(e){r={error:e}}
+  view.pkBusy=false;if(r&&r.error){view.cloudMsg=pkErr(r.error);view.cloudErr=true}else{view.cloudMsg='';pkMark(true)}render()}
+async function pkList(){if(!cloudOn()||!pkSupported())return [];const {data,error}=await CLOUD.sb.auth.passkey.list();if(error)throw error;return Array.isArray(data)?data:(data&&data.passkeys)||[]}
+async function pkRegister(){const r=await CLOUD.sb.auth.registerPasskey().catch(e=>({error:e}));if(r&&r.error)throw new Error(pkErr(r.error));pkMark(true);return r.data}
+// After a sign-in with the password: offer once to turn on the quick sign-in of this device
+async function pkOffer(){
+  if(!pkSupported()||pkKnown())return;try{if(+localStorage.getItem('mb-pk-later')>Date.now())return}catch(e){}
+  try{if(!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()))return}catch(e){return}
+  for(let i=0;i<40&&!loaded;i++)await new Promise(r=>setTimeout(r,250));
+  if(!cloudOn()||document.querySelector('#overlay .modal'))return;
+  view.pkOffer={err:'',busy:false};renderPkOffer()}
+function renderPkOffer(){const v=view.pkOffer;if(!v)return;
+  showModal(`<h3>Se connecter plus vite sur cet appareil ?</h3>
+    <p class="small muted" style="margin:0">Activez ${esc(pkLabel())} : la prochaine fois, vous ouvrirez moodbook sans taper votre mot de passe. Rien ne quitte votre appareil, et votre mot de passe continue de fonctionner.</p>
+    ${v.err?`<p class="err small" role="alert" style="margin:0">${esc(v.err)}</p>`:''}
+    <div class="row"><button class="btn primary" data-act="pk-on" ${v.busy?'disabled':''}>${I_PK} ${v.busy?'En attente…':'Activer '+esc(pkLabel())}</button><button class="btn ghost" data-act="pk-later">Plus tard</button></div>`)}
+const I_PK='<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="5.4" cy="6" r="3.1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.7 8.2 13.5 14M10.6 11.1l1.5-1.5M12.2 12.7l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+function openProfile(){view.menu=false;const p=PROF.me||{};view.profile={err:'',msg:'',name:p.display_name||myName(),hue:Number.isFinite(+p.hue)?+p.hue:330,pk:null,pkErr:'',armed:null,busy:false};renderProfile();profPasskeys()}
+async function profPasskeys(){const v=view.profile;if(!v)return;if(!pkSupported()){v.pk=[];renderProfile();return}
+  try{v.pk=await pkList();v.pkErr='';pkMark(v.pk.length>0&&pkKnown())}catch(e){v.pk=[];v.pkErr=pkErr(e)}if(view.profile===v)renderProfile()}
+function renderProfile(){const v=view.profile;if(!v)return;const p=PROF.me||{};const md=MODES[p.mode]||MODES.expert;const keep=document.getElementById('pf-name');const typed=keep?keep.value:v.name;
+  const pkRows=v.pk==null?'<p class="small muted" style="margin:0">Chargement…</p>':v.pk.length?v.pk.map(k=>`<div class="frow"><span><b>${esc(k.friendly_name||"Clé d'accès")}</b> <span class="small muted">ajoutée ${k.created_at?fmtVer(k.created_at):'—'}${k.last_used_at?' · utilisée '+fmtVer(k.last_used_at):''}</span></span><button class="btn ghost sm danger ${v.armed===k.id?'armed':''}" data-act="pk-del" data-id="${esc(k.id)}">${v.armed===k.id?'Confirmer':'Retirer'}</button></div>`).join(''):'<p class="small muted" style="margin:0">Aucun appareil pour l\'instant : vous vous connectez avec votre mot de passe.</p>';
+  showModal(`<div class="row" style="justify-content:space-between"><h3>Mon profil</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>
+    <form id="profile-form" class="pf" novalidate>
+      <div class="pf-top">${avatar({hue:v.hue},typed||myName())}<label class="small">Nom affiché<input class="f" id="pf-name" maxlength="60" autocomplete="name" value="${esc(typed)}"></label></div>
+      <div class="small">Couleur<div class="pf-hues" role="radiogroup" aria-label="Couleur de votre pastille">${HUES.map(hh=>`<button type="button" class="pf-hue ${+v.hue===hh?'on':''}" style="--h:${hh}" data-act="prof-hue" data-h="${hh}" role="radio" aria-checked="${+v.hue===hh}" aria-label="Teinte ${hh}"></button>`).join('')}</div></div>
+      <p class="small muted" style="margin:0">Votre nom et votre couleur s'affichent pour les personnes avec qui vous partagez un livre (qui est sur le site, notes, textes modifiés).</p>
+      <div class="pf-kv"><span class="small muted">Adresse</span><span>${esc((CLOUD.user&&CLOUD.user.email)||'')}</span><span class="small muted">Interface</span><span><b>${md[0]}</b>${p.is_admin?' · <span class="tag-admin">Administrateur</span>':''}<br><span class="small muted">${md[1]} Ce réglage est fait par l'administrateur.</span></span></div>
+      ${PROF.ok===false?'<p class="err small" role="alert" style="margin:0">Les profils ne sont pas encore installés dans Supabase (supabase-profils.sql) : le nom ne peut pas être enregistré.</p>':''}
+      ${v.msg?`<p class="small ok-msg" role="status" style="margin:0">${esc(v.msg)}</p>`:''}${v.err?`<p class="err small" role="alert" style="margin:0">${esc(v.err)}</p>`:''}
+      <div class="row"><button class="btn primary" type="submit">Enregistrer</button></div>
+    </form>
+    <h4 style="margin:6px 0 0">Connexion</h4>
+    ${pkSupported()?`<p class="small muted" style="margin:0">Connexion sans mot de passe avec Face ID, Touch ID, Windows Hello ou une clé de sécurité. À activer une fois sur chaque appareil (ou une fois pour tous vos appareils Apple ou Google si votre trousseau est synchronisé).</p>
+      <div class="flist">${pkRows}</div>${v.pkErr?`<p class="err small" role="alert" style="margin:0">${esc(v.pkErr)}</p>`:''}
+      <div class="row"><button class="btn" data-act="pk-add" ${v.busy?'disabled':''}>${I_PK} ${v.busy?'En attente…':'Activer '+esc(pkLabel())+' sur cet appareil'}</button><button class="btn ghost" data-act="my-pass">Changer mon mot de passe</button></div>`
+    :`<p class="small muted" style="margin:0">Ce navigateur ne gère pas la connexion par Face ID, Touch ID ou clé d'accès.</p><div class="row"><button class="btn ghost" data-act="my-pass">Changer mon mot de passe</button></div>`}`,'wide');
+}
+async function profSave(){const v=view.profile;if(!v)return;const name=document.getElementById('pf-name').value.trim().slice(0,60);v.name=name;v.err='';v.msg='';
+  if(!name){v.err='Indiquez un nom.';renderProfile();return}
+  const {data,error}=await CLOUD.sb.from('profiles').update({display_name:name,hue:v.hue,updated_at:new Date().toISOString()}).eq('id',myId()).select('id,display_name,hue,mode,is_admin');
+  if(error||!data||!data.length){v.err='Profil non enregistré'+(error?' : '+error.message:'.')}else{PROF.me=data[0];PROF.all.set(data[0].id,data[0]);v.msg='Profil enregistré.';if(CR.presKey)crTrack()}
+  if(view.profile===v)renderProfile();render()}
 function renderGate(){
-  return `<div class="gate"><form class="panel gatebox" id="cloud-login" novalidate>
-    <div class="gate-h"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><b>moodbook</b><span class="muted">conception livre</span></div>
-    <p class="small muted" style="margin:0">Connectez-vous avec le compte que l'administrateur vous a créé.</p>
-    <label class="small">Adresse e-mail<input class="f" id="cl-email" type="email" autocomplete="email" value="${esc(view.cloudEmail||'')}"></label>
-    <label class="small">Mot de passe<input class="f" id="cl-pass" type="password" autocomplete="current-password"></label>
-    <button class="btn primary" type="submit" data-mode="in">Se connecter</button>
+  const pk=pkSupported(),known=pk&&pkKnown();
+  const pkBtn=pk?`<button class="btn ${known?'primary':''} gate-pk" type="button" data-act="pk-in" ${view.pkBusy?'disabled':''}>${I_PK} Se connecter avec ${esc(pkLabel())}</button>`:'';
+  const form=`<form id="cloud-login" class="gate-form" novalidate>
+      <label class="small">Adresse e-mail<input class="f" id="cl-email" type="email" autocomplete="username webauthn" inputmode="email" autocapitalize="none" spellcheck="false" value="${esc(view.cloudEmail||'')}"></label>
+      <label class="small">Mot de passe<input class="f" id="cl-pass" type="password" autocomplete="current-password"></label>
+      <button class="btn ${known?'':'primary'}" type="submit" data-mode="in">Se connecter</button></form>`;
+  const or=t=>`<div class="gate-or"><span>${t}</span></div>`;
+  return `<div class="gate"><div class="panel gatebox">
+    <div class="gate-h"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><b>moodbook</b></div>
+    <h1 class="gate-t">Connexion</h1>
+    ${known?pkBtn+or('ou avec votre mot de passe')+form:form+(pk?or('ou sans mot de passe')+pkBtn+`<p class="small muted" style="margin:0">Disponible après l'avoir activé une première fois sur cet appareil (menu › Mon profil et ma connexion).</p>`:'')}
     ${view.cloudMsg?`<p class="small ${view.cloudErr?'err':'muted'}" role="alert" style="margin:0">${esc(view.cloudMsg)}</p>`:''}
-    <p class="small muted" style="margin:0">Pas de compte, ou mot de passe oublié ? Demandez-le à l'administrateur.</p></form></div>`;
+    <p class="small muted gate-foot">Les comptes sont créés par l'administrateur. Pas de compte, ou mot de passe oublié ? Demandez-le-lui.</p></div></div>`;
 }
 function renderCloudBox(){
   if(!cloudConfigured()||CLOUD.user)return '';
@@ -567,7 +642,7 @@ async function offerFile(filename,data,fallbackText,fallbackName){
   showModal(`<h3>Téléchargement indisponible ici</h3><p class="muted small">Copiez le texte ci-dessous et enregistrez-le dans un fichier nommé <b>${esc(fallbackName||filename)}</b>.</p><textarea readonly id="fallback-text">${esc(fallbackText||'')}</textarea><div class="row"><button class="btn primary" data-act="copy-fallback">Copier</button><button class="btn" data-act="close-overlay">Fermer</button></div>`);
 }
 function showModal(html,cls){document.getElementById('overlay').innerHTML=`<div class="overlay" data-act="overlay-bg"><div class="modal ${cls||''}" role="dialog" aria-modal="true">${html}</div></div>`}
-function closeOverlay(){view.mepSettings=false;view.fonts=null;view.fid=null;view.share=null;view.files=null;view.accounts=null;view.myPass=null;document.getElementById('overlay').innerHTML='';if(lightbox&&lightbox.url)URL.revokeObjectURL(lightbox.url);lightbox=null}
+function closeOverlay(){view.mepSettings=false;view.fonts=null;view.fid=null;view.share=null;view.files=null;view.accounts=null;view.myPass=null;view.profile=null;document.getElementById('overlay').innerHTML='';if(lightbox&&lightbox.url)URL.revokeObjectURL(lightbox.url);lightbox=null}
 
 /* ================= photo library (EXIF) ================= */
 function parseTiff(v,t){
@@ -731,7 +806,7 @@ function renderNav(b){
     <div class="dd-panel panel" role="menu"><div class="dd-cols">${years.map(y=>`<div class="dd-col"><div class="menu-y">${y||'Sans année'}</div>${all.filter(x=>(+x.year||0)===y).sort((a,z)=>(a.order??999)-(z.order??999)||a.title.localeCompare(z.title)).map(bookLink).join('')}</div>`).join('')||'<p class="small muted" style="margin:6px 10px">Aucun livre pour l\'instant.</p>'}</div>
       <div class="dd-foot"><a href="#avancement">Tous les livres sur le tableau de bord</a></div></div></div>`;
   const savedTxt=(document.getElementById('saved')||{}).textContent||'';
-  const acc=cloudConfigured()&&CLOUD.user?`<div class="menu-y">Compte</div><div class="menu-acc"><b>${esc(CLOUD.user.email||'')}</b><span class="small muted" id="menu-saved">${esc(savedTxt||'En ligne')}</span></div><button class="mitem" data-act="my-pass">Changer mon mot de passe</button>${IS_ADMIN()?`<button class="mitem" data-act="accounts">Comptes des utilisateurs</button>`:''}`:'';
+  const acc=cloudConfigured()&&CLOUD.user?`<div class="menu-y">Compte</div><div class="menu-acc who">${avatar(PROF.me,myName())}<span><b>${esc(myName())}</b><span class="small muted">${esc(CLOUD.user.email||'')}</span><span class="small muted" id="menu-saved">${esc(savedTxt||'En ligne')}</span></span></div><button class="mitem" data-act="my-profile">Mon profil et ma connexion</button>${IS_ADMIN()?`<button class="mitem" data-act="accounts">Comptes des utilisateurs</button>`:''}`:'';
   const ver=IS_ADMIN()?`<div class="menu-sep"></div><div class="menu-y">Version</div><div class="menu-acc"><span class="mono small">v ${esc(fmtBuild(MB_VERSION))}</span></div><button class="mitem" data-act="load-latest">Charger la dernière version</button>`:'';
   return {links:`<a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${dd}`,burger:`
     <span class="burger"><button class="icon-btn" data-act="menu" aria-expanded="${!!view.menu}" aria-label="Menu" title="Menu"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
@@ -1720,8 +1795,11 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
    La structure (pages, blocs, styles) vient du panneau InDesign (table creations). Chaque bloc photo et chaque texte
    est un enregistrement (table blocks) avec une version et un verrou : le site et InDesign écrivent bloc par bloc,
    jamais le livre entier, et une écriture sur une version périmée ou un bloc verrouillé est refusée. */
-const MB_VERSION='202611011943';
-const IS_ADMIN=()=>((CLOUD.user&&CLOUD.user.email)||'').toLowerCase()==='gardy.eugene@gmail.com';
+const MB_VERSION='202612241655';
+// Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
+// in the database (and checked again by the server for every admin action), never by an address written in this file.
+const PROF={me:null,all:new Map(),ok:null,pk:null};
+const IS_ADMIN=()=>!!(PROF.me&&PROF.me.is_admin);
 function fmtBuild(v){const m=String(v).match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/);return m?`${m[3]}/${m[2]} ${m[4]}:${m[5]}`:v}
 function renderVersion(){const el=document.getElementById('ver-slot');if(!el)return;
   el.innerHTML=IS_ADMIN()?`<span class="vtag mono" title="Version de l'application chargée">v ${esc(fmtBuild(MB_VERSION))}</span><button class="btn ghost sm" data-act="load-latest">Charger la dernière version</button>`:''}
@@ -1743,7 +1821,7 @@ const inCreation=b=>{const c=crOf(b);return !!(c&&c.data&&c.data.pages&&c.data.p
 const myId=()=>CLOUD.user&&CLOUD.user.id;
 const ownerOf=b=>(b&&b._owner)||myId();
 const isShared=b=>!!(b&&b._owner&&b._owner!==myId());
-const myName=()=>{const e=(CLOUD.user&&CLOUD.user.email)||'';const n=e.split('@')[0];return n?n.charAt(0).toUpperCase()+n.slice(1):'Quelqu\'un'};
+const myName=()=>{if(PROF.me&&PROF.me.display_name)return PROF.me.display_name;const e=(CLOUD.user&&CLOUD.user.email)||'';const n=e.split('@')[0];return n?n.charAt(0).toUpperCase()+n.slice(1):'Quelqu\'un'};
 const crImg=(b,key)=>'cr~'+b.id+'~'+key;
 const lockedByOther=r=>!!(r&&r.lock_until&&new Date(r.lock_until).getTime()>Date.now()&&r.lock_sid!==SID);
 const lockWho=r=>r?(r.lock_client==='indesign'?`${r.lock_name||'Quelqu\'un'} dans InDesign`:`${r.lock_name||'Quelqu\'un'} sur le site`):'';
@@ -2323,7 +2401,15 @@ document.addEventListener('click',async ev=>{
     case 'fidelity':openFidelity();break;
     case 'fid-go':{const p=+t.dataset.page;closeOverlay();view.tab='redac';view.rfocus=false;view.rk=spreadKeyOf(p);view.rsel=null;render();break}
     case 'my-pass':openMyPass();break;
-    case 'acct-gen':{const i=document.getElementById('ac-pass');view.accounts.draft.email=document.getElementById('ac-email').value;view.accounts.draft.password=genPass();renderAccounts();break}
+    case 'my-profile':openProfile();break;
+    case 'pk-in':pkSignIn();break;
+    case 'prof-hue':{const v=view.profile;if(v){v.hue=+t.dataset.h;v.name=document.getElementById('pf-name').value;renderProfile()}break}
+    case 'pk-add':{const v=view.profile;if(!v||v.busy)break;v.busy=true;v.pkErr='';renderProfile();try{await pkRegister();toast('Connexion rapide activée sur cet appareil')}catch(e){v.pkErr=e.message}v.busy=false;await profPasskeys();break}
+    case 'pk-del':{const v=view.profile;if(!v)break;const id=t.dataset.id;if(v.armed!==id){v.armed=id;renderProfile();break}v.armed=null;
+      const {error}=await CLOUD.sb.auth.passkey.delete({passkeyId:id});if(error)v.pkErr=pkErr(error);await profPasskeys();if(view.profile&&!(view.profile.pk||[]).length)pkMark(false);break}
+    case 'pk-on':{const v=view.pkOffer;if(!v||v.busy)break;v.busy=true;v.err='';renderPkOffer();try{await pkRegister();view.pkOffer=null;closeOverlay();toast('Connexion rapide activée sur cet appareil')}catch(e){v.busy=false;v.err=e.message;renderPkOffer()}break}
+    case 'pk-later':{view.pkOffer=null;try{localStorage.setItem('mb-pk-later',String(Date.now()+30*864e5))}catch(e){}closeOverlay();break}
+    case 'acct-gen':{const i=document.getElementById('ac-pass');view.accounts.draft.email=document.getElementById('ac-email').value;view.accounts.draft.name=document.getElementById('ac-name').value;view.accounts.draft.mode=document.getElementById('ac-mode').value;view.accounts.draft.password=genPass();renderAccounts();break}
     case 'acct-copy':{try{await navigator.clipboard.writeText(view.accounts.shown.password);toast('Mot de passe copié')}catch(e){}break}
     case 'acct-pass':{const pw=genPass();const r=await acctDo('password',t.dataset.id,{password:pw});if(r){const u=view.accounts.list.find(x=>x.id===t.dataset.id);view.accounts.shown={id:t.dataset.id,password:pw};view.accounts.msg=`Nouveau mot de passe pour ${esc(u?u.email:'')} : transmettez-le à la personne.`;renderAccounts()}break}
     case 'acct-disable':acctDo('disable',t.dataset.id);break;
@@ -2645,12 +2731,13 @@ document.addEventListener('submit',e=>{
     (async()=>{const r=m==='up'?await CLOUD.sb.auth.signUp({email,password:pass,options:{emailRedirectTo:location.href.split('#')[0]}}):await CLOUD.sb.auth.signInWithPassword({email,password:pass});
       if(r.error){view.cloudMsg=/invalid login/i.test(r.error.message)?'E-mail ou mot de passe incorrect.':/already registered/i.test(r.error.message)?'Ce compte existe déjà : utilisez « Se connecter ».':/confirm/i.test(r.error.message)?'Confirmez d\'abord votre adresse avec le lien reçu par e-mail.':r.error.message;view.cloudErr=true}
       else if(m==='up'&&!r.data.session){view.cloudMsg='Compte créé : cliquez sur le lien reçu par e-mail, puis connectez-vous.';view.cloudErr=false}
-      else{view.cloudMsg='';view.cloudErr=false}render()})();return}
+      else{view.cloudMsg='';view.cloudErr=false;pkOffer()}render()})();return}
+  if(f.id==='profile-form'){profSave();return}
   if(f.id==='share-form'){const em=document.getElementById('share-email').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){view.share.err='Adresse e-mail invalide.';renderShare();return}
     (async()=>{const {error}=await CLOUD.sb.from('book_shares').insert({book_id:view.share.book,email:em});if(error&&!/duplicate/i.test(error.message)){view.share.err="Invitation impossible : "+error.message}else{view.share.err='';view.share.list=[...(view.share.list||[]).filter(x=>x.email!==em),{email:em}]}renderShare()})();return}
-  if(f.id==='acct-form'){const v=view.accounts;if(!v)return;const email=document.getElementById('ac-email').value.trim().toLowerCase(),password=document.getElementById('ac-pass').value.trim();v.draft={email,password};
+  if(f.id==='acct-form'){const v=view.accounts;if(!v)return;const email=document.getElementById('ac-email').value.trim().toLowerCase(),password=document.getElementById('ac-pass').value.trim();const name=document.getElementById('ac-name').value.trim(),mode=document.getElementById('ac-mode').value;v.draft={email,password,name,mode};
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){v.err='Adresse e-mail invalide.';renderAccounts();return}if(password.length<8){v.err='Mot de passe de 8 caractères minimum.';renderAccounts();return}
-    (async()=>{const r=await acctDo('create',null,{email,password});if(r&&r.user){view.accounts.shown={id:r.user.id,password};view.accounts.msg=`Compte créé pour <b>${esc(email)}</b>. Transmettez-lui son adresse et son mot de passe.`;view.accounts.draft={email:'',password:genPass()};renderAccounts()}})();return}
+    (async()=>{const r=await acctDo('create',null,{email,password,name,mode});if(r&&r.user){view.accounts.shown={id:r.user.id,password};view.accounts.msg=`Compte créé pour <b>${esc(email)}</b>. Transmettez-lui son adresse et son mot de passe.`;view.accounts.draft={email:'',password:genPass()};renderAccounts()}})();return}
   if(f.id==='mypass-form'){const v=view.myPass;const a=document.getElementById('mp-1').value,b2=document.getElementById('mp-2').value;
     if(a.length<8){v.err='8 caractères minimum.';renderMyPass();return}if(a!==b2){v.err='Les deux mots de passe ne sont pas identiques.';renderMyPass();return}
     (async()=>{const {error}=await CLOUD.sb.auth.updateUser({password:a});if(error){v.err=error.message}else{v.ok=true}renderMyPass()})();return}
@@ -2685,6 +2772,10 @@ document.addEventListener('submit',e=>{
     keys.forEach(k=>{if(id)b.spreads[k]=id;else delete b.spreads[k]});view.sel.clear();save(b);toast(`${keys.length} double${keys.length>1?'s':''} page${keys.length>1?'s':''} mise${keys.length>1?'s':''} à jour`);return}
 });
 
+// Accounts window: name and kind of interface of a user (administrator only; checked again by the server)
+document.addEventListener('change',e=>{const t=e.target;const k=t&&t.dataset&&t.dataset.pact;if(!k||!view.accounts)return;
+  if(k==='acct-mode')acctDo('profile',t.dataset.id,{mode:t.value}).then(r=>{if(r)toast('Interface enregistrée')});
+  if(k==='acct-name')acctDo('profile',t.dataset.id,{name:t.value.trim()}).then(r=>{if(r)toast('Nom enregistré')})});
 window.__atelier={idb:IDB,importMep,planMove,extendEvent,makeZip,buildJsx,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
 document.getElementById('restorepick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books))throw 0;

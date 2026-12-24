@@ -1,10 +1,11 @@
 # Garde le projet Supabase actif : l'offre gratuite met un projet en pause après 7 jours sans activité,
-# et le site ne peut alors plus charger les livres. Une petite requête tous les 2 jours suffit.
+# et le site ne peut alors plus charger les livres. Une petite requête par jour ; l'action échoue (e-mail de GitHub)
+# dès que la base ne répond plus normalement.
 # Utilise uniquement l'adresse et la clé publique « anon » déjà présentes dans config.js.
 name: Supabase keepalive
 on:
   schedule:
-    - cron: '17 6 */2 * *'
+    - cron: '17 6 * * *'
   workflow_dispatch:
 jobs:
   ping:
@@ -17,4 +18,4 @@ jobs:
           KEY=$(grep -o "supabaseKey:'[^']*" config.js | cut -d"'" -f2)
           code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 "$URL/rest/v1/books?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
           echo "Réponse : $code"
-          test "$code" -lt 500
+          test "$code" = 200

@@ -33,6 +33,8 @@ l'application) et versement des textes rédigés, sans toucher à la mise en for
 - Base : lancer aussi `supabase-creation.sql` (partage des livres, blocs, verrous, présence).
 - Base : lancer aussi `supabase-projets.sql` (un projet = un fichier de conception « Mon projet - MEP » + un fichier livre « Mon projet », reliés depuis le panneau ; notes / à faire).
 - Base : lancer aussi `supabase-polices.sql` (polices OTF/TTF ajoutées par chaque compte, lisibles par les personnes avec qui il partage un livre).
+- Base : lancer aussi `supabase-profils.sql` (profils : nom affiché, couleur, interface expert ou simple, rôle d'administrateur). L'administrateur est désigné dans la table `profiles` (colonne `is_admin`), plus par une adresse écrite dans le code.
+- Connexion par Face ID, Touch ID, Windows Hello ou clé de sécurité (clés d'accès) : à activer dans Supabase › Authentication › Passkeys, avec l'identifiant `gardy-doob.github.io` et l'origine `https://gardy-doob.github.io`. La bibliothèque Supabase est fournie avec le site (`vendor/`).
 - Rendu des textes : les paragraphes non modifiés reprennent les retours à la ligne d'InDesign (export MEP ou panneau 1.5), la première ligne de base est placée comme dans InDesign ; fenêtres « Polices » et « Fidélité » dans l'en-tête du livre.
 - Panneau InDesign : `indesign/moodbook.ccx` (double-clic pour l'installer, InDesign 2023 ou plus récent), sources dans `indesign/plugin/`.
 - « Passer en création » (dans le panneau, document final ouvert) envoie pages, blocs photo et textes ; la conception est alors terminée.
