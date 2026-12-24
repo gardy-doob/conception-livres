@@ -38,3 +38,9 @@ Nouvel éditeur de pages, ouvert depuis le groupe « Création » d'un livre (co
 - Dépôt par un tiers : « Inviter à déposer » crée un lien valable 48 h (`depot.html#t=…`, table `invites`). La fonction `depot` vérifie le jeton et range les photos ; aucun compte n'est demandé.
 - Journal (`journal.js`, `#journal`) : entrées datées avec voyage, lieu, note et photos (table `journal`).
 - Téléphone et tablette : dans l'Atelier, un doigt fait défiler ou déplace le bloc sélectionné, deux doigts zooment ; le panneau passe en bas.
+
+## Hors ligne, HEIC, application de bureau
+- Hors ligne : `sw.js` garde les fichiers du site et les photos déjà vues ; sans réseau, on travaille sur la copie de l'appareil et les modifications partent au retour de la connexion.
+- HEIC : décodé dans le navigateur par libheif (`vendor/heic-to-1.6.7.js`, licence LGPL-3.0, chargé seulement quand il sert), puis envoyé en JPEG.
+- Arrivée en cours de route dans l'Atelier : la personne déjà présente envoie ses planches à celle qui arrive.
+- Application de bureau : `desktop/` (Rust, Tauri 2). Compilée pour Mac par le flux « Application de bureau (macOS) », publiée dans la version `app-latest`.

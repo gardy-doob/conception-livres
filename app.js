@@ -222,7 +222,10 @@ async function cloudDelVersion(key){if(!cloudOn())return;try{await CLOUD.sb.from
 async function selectAll(table,cols){const out=[];for(let from=0;;from+=500){const {data,error}=await CLOUD.sb.from(table).select(cols).range(from,from+499);if(error)throw error;out.push(...data);if(data.length<500)break}return out}
 function takeRemoteBook(id,data,owner){const nb=normBook({...clone(data),id});if(owner&&CLOUD.user&&owner!==CLOUD.user.id)nb._owner=owner;else delete nb._owner;books.set(id,nb);baseline(nb);if(IDB.ok)idbPut('book:'+id,clone(nb)).catch(()=>{})}
 async function cloudStart(){
-  if(!cloudOn()||CLOUD.busy)return;CLOUD.busy=true;setSaved('Synchronisation…');
+  if(!cloudOn()||CLOUD.busy)return;
+  // Hors ligne : on travaille sur la copie de cet appareil ; les modifications partent au retour du réseau
+  if(!navigator.onLine){CLOUD.offline=true;loadPending();setSaved('Hors ligne · modifications gardées sur cet appareil');render();if(!CLOUD.onl){CLOUD.onl=true;window.addEventListener('online',()=>{CLOUD.onl=false;CLOUD.offline=false;toast('Connexion retrouvée : synchronisation…');cloudStart()},{once:true})}return}
+  CLOUD.busy=true;setSaved('Synchronisation…');
   try{
     let last='';try{last=localStorage.getItem('mb-owner')||''}catch(e){}
     if(last&&last!==CLOUD.user.id){const ids=[...books.keys()];books.clear();versions=[];CLOUD.pending.clear();try{savePending()}catch(e){}if(IDB.ok)ids.forEach(id=>idbDel('book:'+id).catch(()=>{}))}
@@ -1685,7 +1688,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612242230';
+const MB_VERSION='202612242300';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};

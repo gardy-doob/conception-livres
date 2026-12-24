@@ -4,8 +4,14 @@
 'use strict';
 const BUCKET='photos';
 const rid=()=>{const a=new Uint8Array(16);crypto.getRandomValues(a);return Array.from(a,x=>x.toString(36).padStart(2,'0')).join('').slice(0,22)};
-async function bitmap(file){try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){
+// Les photos HEIC (iPhone) ne sont lues que par Safari : ailleurs, elles sont décodées dans le navigateur par libheif
+// (vendor/heic-to, chargé seulement quand il sert). La photo ne quitte l'appareil qu'une fois convertie.
+let heicLib=null;const HEIC_SRC=(document.currentScript&&document.currentScript.src?document.currentScript.src.replace(/photos\.js.*$/,''):'')+'vendor/heic-to-1.6.7.js';
+function loadHeic(){return heicLib||(heicLib=new Promise((res,rej)=>{if(window.HeicTo)return res(window.HeicTo);const sc=document.createElement('script');sc.src=HEIC_SRC;sc.onload=()=>window.HeicTo?res(window.HeicTo):rej(new Error('heic'));sc.onerror=()=>{heicLib=null;rej(new Error('heic'))};document.head.appendChild(sc)}))}
+const looksHeic=f=>/hei[cf]/i.test(f.type||'')||/\.hei[cf]$/i.test(f.name||'');
+async function native(file){try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){
   return await new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{URL.revokeObjectURL(u);res(im)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('format'))};im.src=u})}}
+async function bitmap(file){try{return await native(file)}catch(e){const H=await loadHeic();if(!looksHeic(file)&&!(await H.isHeic(file)))throw e;return await H({blob:file,type:'bitmap'})}}
 function draw(src,max,q){const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight;const s=Math.min(1,max/Math.max(w0,h0));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w0*s));c.height=Math.max(1,Math.round(h0*s));
   c.getContext('2d').drawImage(src,0,0,c.width,c.height);return new Promise(res=>c.toBlob(b=>res({blob:b,w:c.width,h:c.height}),'image/jpeg',q))}
 // Prépare une photo : { file (2 000 px), thumb (400 px), w, h (définition d'origine), name, taken }

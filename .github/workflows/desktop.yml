@@ -1,0 +1,36 @@
+name: Application de bureau (macOS)
+on:
+  workflow_dispatch: {}
+  push:
+    tags: ['app-v*']
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compiler l'application
+        working-directory: desktop
+        run: |
+          npm install
+          npx tauri icon icon.png
+          npx tauri build --target universal-apple-darwin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moodbook-macOS
+          path: desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DMG=$(ls desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1)
+          cp "$DMG" Moodbook-macOS.dmg
+          gh release view app-latest >/dev/null 2>&1 || gh release create app-latest --title "Moodbook pour Mac" --notes "Application de bureau, compilée automatiquement. Non signée : au premier lancement, clic droit sur l'application puis Ouvrir."
+          gh release upload app-latest Moodbook-macOS.dmg --clobber
