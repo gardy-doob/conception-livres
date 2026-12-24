@@ -949,4 +949,4 @@ body.has-rbar .redac.fx{height:auto}
 .gd label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
 .gd .bar{height:8px;border-radius:8px;background:var(--sunk);overflow:hidden}.gd .bar i{display:block;height:100%;background:var(--accent)}
 @media (max-width:520px){.gd-kinds{grid-template-columns:1fr}}
-.jr-inv{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px}.jr-inv .qr{width:120px;background:#fff;border-radius:8px;padding:6px}.jr-inv .qr svg{display:block;width:100%;height:auto}.jr-inv input{flex:1 1 220px}
+.jr-inv{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px}.jr-inv .qr{width:120px;background:#fff;border-radius:8px;padding:6px}.jr-inv .qr svg{display:block;width:100%;height:auto}.jr-inv input{flex:none;width:100%}
