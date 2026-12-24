@@ -247,10 +247,13 @@ async function cloudStart(){
     for(const [k,v] of Object.entries(captures))if(!ik.has(k)&&!k.startsWith('cr~'))cloudPutCapture(k,v);
     if(!CLOUD.channel){
       CLOUD.channel=CLOUD.sb.channel('cdf-'+CLOUD.user.id)
-        .on('postgres_changes',{event:'*',schema:'public',table:'books'},pl=>{
+        .on('postgres_changes',{event:'*',schema:'public',table:'books'},async pl=>{
           const id=(pl.new&&pl.new.id)||(pl.old&&pl.old.id);if(!id||CLOUD.pending.has(id))return;
           if(pl.eventType==='DELETE'){if(pl.old&&pl.old.user_id&&pl.old.user_id!==CLOUD.user.id&&books.get(id)&&!books.get(id)._owner)return;books.delete(id);if(IDB.ok)idbDel('book:'+id).catch(()=>{})}
-          else{const ow=pl.new.user_id;const ex=books.get(id);if(ex&&ow&&ow!==CLOUD.user.id&&!ex._owner)return; // same id as one of my own books
+          else{const ow=pl.new.user_id;
+            // a big book does not travel whole in the live message: its content is fetched
+            if(pl.new.data===undefined){try{let q=CLOUD.sb.from('books').select('data').eq('id',id);if(ow)q=q.eq('user_id',ow);const {data:rw}=await q.limit(1);if(!rw||!rw[0]||!rw[0].data)return;pl.new.data=rw[0].data}catch(e){return}if(CLOUD.pending.has(id))return}
+            const ex=books.get(id);if(ex&&ow&&ow!==CLOUD.user.id&&!ex._owner)return; // same id as one of my own books
             const cur_=books.get(id);if(cur_&&same(strip({...cur_,_owner:undefined}),strip({...pl.new.data,id,_owner:undefined})))return;takeRemoteBook(id,pl.new.data,ow);setSaved('Mis à jour depuis un autre appareil · '+stamp())}
           softRender()})
         .on('postgres_changes',{event:'*',schema:'public',table:'project_todos'},pjOnTodo)
@@ -1680,7 +1683,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612242015';
+const MB_VERSION='202612242040';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -1840,7 +1843,7 @@ function atSeed(b,key){const plm=plById(b);const [pw,ph]=atSize(b);const sides=+
   const hex=c=>{const v=cssColor(c);return v||''};
   for(const [side,p] of sides){if(p>b.pageCount)continue;const l=plm[b.pageLay[p]];if(!l||!l.frames)continue;const ox=side==='r'?pw:0;const F=pageFill(l,sideEntries(b,key,side));
     for(const f of l.frames){const g={x:ox+f.x*pw,y:f.y*ph,w:f.w*pw,h:f.h*ph,z:f.z||0};
-      if(f.k==='ph'){const e=F.map.get(f.id);const it=Object.assign({k:'img',img:e?{p:e.a.p,fit:f.fit&&f.fit.m==='fit'?'fit':'fill'}:null},g);if(f.sh==='ov')it.sh='ov';out.push(it)}
+      if(f.k==='ph'){const e=F.map.get(f.id);const rf=l.cr&&(l.bg||l.img)?[p,f.x,f.y,f.w,f.h]:null;const it=Object.assign({k:'img',img:e?Object.assign({p:e.a.p,fit:f.fit&&f.fit.m==='fit'?'fit':'fill'},rf?{rf}:{}):rf?{p:'',rf}:null},g);if(f.sh==='ov')it.sh='ov';out.push(it)}
       else if(f.k==='tx'){const s=st.find(x=>x.frames.some(y=>y.f===f&&y.page===p));if(!s||s.frames[0].f!==f||s.frames[0].page!==p)continue;const sty=(s.story&&s.story.paras)||[];const c=storyContent(b,s);
         const paras=c.paras.map((pa,i)=>{const y=sty[Math.min(i,sty.length-1)]||{};const a=y.al||'l';return {t:plainOf(pa),sz:y.sz||10,ld:y.ld||Math.round((y.sz||10)*1.2),al:a==='c'||a==='jc'?'c':a==='r'||a==='jr'||a==='a'?'r':a[0]==='j'?'j':'l',ff:y.ff||'',wt:weightOf(y.fs),it:/italic|oblique/i.test(y.fs||''),col:hex(y.col),caps:y.caps==='all',sb:y.sb||0}});
         const it=Object.assign({k:'txt',tx:{tk:s.tkey,paras:paras.length?paras:[{t:'',sz:10,ld:12,al:'l'}],ins:f.ins?[f.ins[0],f.ins[1],f.ins[2],f.ins[3]]:undefined,vj:f.vj&&f.vj!=='t'&&f.vj!=='j'?f.vj:undefined}},g);if(f.bg)it.fill=hex(f.bg);if(f.sk)it.sk={w:f.sk.w,c:hex(f.sk.c),st:'solid'};out.push(it)}}}
@@ -1853,6 +1856,7 @@ function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);co
     photo:p=>{const it=lib.byPath.get(p)||lib.byPath.get(crLocalPath(p));if(!it)return null;queueThumb(it);queueBig(it);return {url:it.big||it.thumb||'',name:it.name}},
     photos:()=>lib.items.map(it=>({p:it.path,name:it.name,url:it.thumb||''})),want:p=>{const it=lib.byPath.get(p);if(it)queueThumb(it)},
     ref:p=>{const l=plById(B())[B().pageLay[p]];return l&&l.cr&&l.img?imgSrc(l.img):''},
+    crop:p=>{const l=plById(B())[B().pageLay[p]]||B().pl.find(x=>x.cr&&x.order===p);return l&&l.cr?imgSrc(l.bg||l.img):''},
     layouts:()=>src.map(l=>({id:l.id,name:l.name||'Mise en page',frames:l.frames.map(f=>({k:f.k==='tx'?'tx':'ph',x:f.x,y:f.y,w:f.w,h:f.h,sh:f.sh}))})),
     text:tk=>{const s=story(tk);return s?storyContent(B(),s).paras.map(plainOf):null},
     spreadName:k=>spreadTitle(B(),k),
