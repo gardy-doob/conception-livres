@@ -362,7 +362,7 @@ const LETTER = i => String.fromCharCode(65 + i);
 function createMap(el, opts) {
   const { kind, book, section, theme: th } = opts;
   const iso = kind === 'zone' && section?.zone?.mode === 'city' && section.zone.isolate;
-  const map = new maplibregl.Map({ container: el, style: buildStyle(th, kind === 'route' ? 'focus' : kind, iso), interactive: !!opts.interactive, attributionControl: { compact: true },
+  const map = new maplibregl.Map({ container: el, style: buildStyle(th, kind === 'route' ? 'focus' : kind, iso), interactive: !!opts.interactive, attributionControl: false,
     pixelRatio: opts.pixelRatio || Math.max(2, devicePixelRatio || 1), fadeDuration: 0, center: [-73.99, 40.73], zoom: 12, preserveDrawingBuffer: false });
   map.on('styleimagemissing', e => { if (e.id === 'tex') map.addImage('tex', texture(th.tex[0], th.tex[1], th.outside), { pixelRatio: 2 }); });
   let markers = [];

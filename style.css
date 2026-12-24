@@ -950,3 +950,6 @@ body.has-rbar .redac.fx{height:auto}
 .gd .bar{height:8px;border-radius:8px;background:var(--sunk);overflow:hidden}.gd .bar i{display:block;height:100%;background:var(--accent)}
 @media (max-width:520px){.gd-kinds{grid-template-columns:1fr}}
 .jr-inv{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px}.jr-inv .qr{width:120px;background:#fff;border-radius:8px;padding:6px}.jr-inv .qr svg{display:block;width:100%;height:auto}.jr-inv input{flex:none;width:100%}
+/* bandeau « nouvelle version » : au-dessus de tout, y compris de l'Atelier */
+.stalebar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:3000;display:flex;align-items:center;gap:14px;max-width:min(680px,calc(100vw - 24px));padding:10px 12px 10px 16px;border-radius:12px;background:#1c1d22;color:#f1f2f5;border:1px solid #f0709e;box-shadow:0 10px 40px #000a;font:500 13.5px/1.35 var(--f-body,system-ui)}
+.stalebar .btn{flex:none}

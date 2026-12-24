@@ -45,6 +45,7 @@ function normBook(b){
   b.events=b.events||[];b.pages=b.pages||{};b.layouts=b.layouts||[];b.spreads=b.spreads||{};b.pins=b.pins||{};b.assign=b.assign||{};b.jalons=b.jalons||[];b.spreadNames=b.spreadNames||{};
   b.pl=b.pl||[];b.pageLay=b.pageLay||{};b.texts=b.texts||{};
   b.pageCount=+b.pageCount||0;b.maxReuse=+b.maxReuse||5;b.note=b.note||'';b.year=+b.year||new Date().getFullYear();
+  if(b.atelier&&b.atelier.doubles&&b.atelier.spreads){const mk=Math.max(0,...Object.keys(b.atelier.spreads).map(Number).filter(k=>k>=0));if(mk>0)b.pageCount=mk+1}
   if(b.useTypes===undefined)b.useTypes=b.layouts.some(l=>l.family);
   b.layouts.forEach(l=>{if(l.locked===undefined)l.locked=l.family==='Spéciale'});
   return b}
@@ -206,6 +207,7 @@ function cloudQueue(id,removed){ // id null = every book
 }
 async function cloudFlush(id){
   if(!cloudOn()||!navigator.onLine){cloudStatus();return}
+  if(OUTDATED){setSaved('Ancienne version de la page · rechargez pour enregistrer');return}
   const op=CLOUD.pending.get(id);if(!op)return;
   try{
     if(op==='del'||!books.get(id)){const {error}=await CLOUD.sb.from('books').delete().eq('id',id).eq('user_id',CLOUD.user.id);if(error)throw error;try{await CLOUD.sb.from('book_tombstones').upsert({id})}catch(e){}
@@ -213,7 +215,7 @@ async function cloudFlush(id){
     else{const b=books.get(id);
       if(staleHas(id)){if(b.atelier&&window.Atelier){const {data:rw,error:e0}=await CLOUD.sb.from('books').select('data').eq('id',id).eq('user_id',b._owner||CLOUD.user.id).limit(1);if(e0)throw e0;const rd=rw&&rw[0]&&rw[0].data;
           if(rd&&rd.atelier&&JSON.stringify(rd.atelier.spreads)!==JSON.stringify(b.atelier.spreads)){b.atelier=Atelier.merge(b.atelier,rd.atelier);if(view.atelier===id&&Atelier.isOpen)Atelier.absorb(rd.atelier);if(IDB.ok)idbPut('book:'+id,clone(b)).catch(()=>{});toast('Vos modifications hors ligne ont été fusionnées avec celles des autres')}}staleMark(id,false)}
-      const {id:_,_owner,...data}=b;const now=new Date().toISOString();
+      const {id:_,_owner,...data}=b;data.av=MB_VERSION;const now=new Date().toISOString();
       if(_owner&&_owner!==CLOUD.user.id){const {error}=await CLOUD.sb.from('books').update({data:clone(data),updated_at:now}).eq('user_id',_owner).eq('id',id);if(error)throw error}
       else{const {error}=await CLOUD.sb.from('books').upsert({id,data:clone(data),updated_at:now});if(error)throw error}}
     if(CLOUD.pending.get(id)===op){CLOUD.pending.delete(id);savePending()}
@@ -226,7 +228,7 @@ async function cloudPutCapture(key,data){if(!cloudOn()||String(key).startsWith('
 async function cloudPutVersion(v){if(!cloudOn())return;try{await CLOUD.sb.from('book_versions').upsert({key:v.key,book_id:v.id,t:v.t,label:v.label||'',auto:!!v.auto,data:v.data})}catch(e){}}
 async function cloudDelVersion(key){if(!cloudOn())return;try{await CLOUD.sb.from('book_versions').delete().eq('key',key)}catch(e){}}
 async function selectAll(table,cols){const out=[];for(let from=0;;from+=500){const {data,error}=await CLOUD.sb.from(table).select(cols).range(from,from+499);if(error)throw error;out.push(...data);if(data.length<500)break}return out}
-function takeRemoteBook(id,data,owner){const nb=normBook({...clone(data),id});if(owner&&CLOUD.user&&owner!==CLOUD.user.id)nb._owner=owner;else delete nb._owner;books.set(id,nb);baseline(nb);if(IDB.ok)idbPut('book:'+id,clone(nb)).catch(()=>{})}
+function takeRemoteBook(id,data,owner){if(data&&data.av&&String(data.av)>MB_VERSION)outdated(String(data.av));const nb=normBook({...clone(data),id});if(owner&&CLOUD.user&&owner!==CLOUD.user.id)nb._owner=owner;else delete nb._owner;books.set(id,nb);baseline(nb);if(IDB.ok)idbPut('book:'+id,clone(nb)).catch(()=>{})}
 async function cloudStart(){
   if(!cloudOn()||CLOUD.busy)return;
   // Hors ligne : on travaille sur la copie de cet appareil ; les modifications partent au retour du réseau
@@ -1696,7 +1698,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612250055';
+const MB_VERSION='202612250110';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
@@ -1715,6 +1717,17 @@ async function loadLatest(){
 // After reloading for a new version: say whether it really is the latest one
 (()=>{let exp=null;try{exp=sessionStorage.getItem('mb-expect');sessionStorage.removeItem('mb-expect')}catch(e){}
   if(exp)setTimeout(()=>toast(exp===MB_VERSION?`✓ Dernière version chargée (v ${fmtBuild(MB_VERSION)}).`:`La version ${fmtBuild(exp)} n'est pas encore disponible : GitHub la publie, réessayez dans une minute (chargée : v ${fmtBuild(MB_VERSION)}).`),900)})();
+// Version : la page vérifie d'elle-même qu'elle est à jour (au retour sur l'onglet, puis toutes les dix minutes). Si rien n'est en cours elle se
+// recharge ; sinon un bandeau le propose. OUTDATED : un livre enregistré par une version plus récente est arrivé, cette page ne doit plus écrire.
+let OUTDATED=null,VCHK=0;
+function staleBar(block){let d=document.getElementById('mb-stale');if(!d){d=document.createElement('div');d.id='mb-stale';d.className='stalebar';d.setAttribute('role','status');document.body.appendChild(d)}
+  d.innerHTML=`<span>${block?'Cette page est une ancienne version de Moodbook. Rechargez-la : d\'ici là, rien n\'est enregistré en ligne.':'Une nouvelle version de Moodbook est en ligne.'}</span><button class="btn primary sm" data-act="reload-latest">Recharger</button>`}
+function autoReload(v){let done=null;try{done=sessionStorage.getItem('mb-auto')}catch(e){}if(done===v)return false;try{sessionStorage.setItem('mb-auto',v)}catch(e){}location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash);return true}
+const pageBusy=()=>{const a=document.activeElement;return !!((window.Atelier&&Atelier.isOpen)||CLOUD.pending.size||(a&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable))||document.querySelector('#overlay .modal'))};
+function outdated(v){if(OUTDATED)return;OUTDATED=v;if(pageBusy()||!autoReload(v))staleBar(true)}
+async function checkVersion(){if(!navigator.onLine||Date.now()-VCHK<60000)return;VCHK=Date.now();let v;try{v=await latestVersion()}catch(e){return}if(!v||String(v)<=MB_VERSION)return;if(pageBusy()||!autoReload(String(v)))staleBar(!!OUTDATED)}
+async function reloadLatest(){try{if(window.Atelier&&Atelier.isOpen)Atelier.close();if(!OUTDATED){cloudFlushAll();await new Promise(r=>setTimeout(r,900))}}catch(e){}let v=OUTDATED;try{v=await latestVersion()}catch(e){}location.replace(location.pathname+'?v='+encodeURIComponent(v||Date.now())+location.hash)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVersion()});setInterval(checkVersion,600000);setTimeout(checkVersion,8000);
 const SID='w'+Math.random().toString(36).slice(2,10);
 const CR={byBook:new Map()};
 const crOf=b=>b&&CR.byBook.get(b.id);
@@ -2331,6 +2344,7 @@ document.addEventListener('click',async ev=>{
     case 'rt':edCommand(t.dataset.cmd);break;
     case 'red-done':finishText(b.id,t.dataset.tk);break;
     case 'load-latest':loadLatest();break;
+    case 'reload-latest':reloadLatest();break;
     case 'red-tpl':{const s_=spreadStories(b,view.rk).find(x=>x.tkey===t.dataset.tk);if(s_&&s_.story){edRecord(b,s_.tkey,s_.story.paras.map(p=>({runs:[{t:p.t||''}]})));save(b)}break}
     case 'fx-undo':{const rec=b.texts[t.dataset.tk];const i=+t.dataset.i;const f=rec&&rec.fx&&rec.fx[i];if(!f)break;applyFix(rec.paras,{p:f.p,avant:f.apres,apres:f.avant});rec.fx.splice(i,1);save(b);break}
     case 'q-yes':{const rec=b.texts[t.dataset.tk];const i=+t.dataset.i;const q=rec&&rec.q&&rec.q[i];if(!q)break;if(!applyFix(rec.paras,q))toast("Le passage a changé depuis la relecture.");rec.q.splice(i,1);save(b);break}
@@ -2648,7 +2662,7 @@ document.addEventListener('change',e=>{const t=e.target;const k=t&&t.dataset&&t.
   if(k==='acct-mode')acctDo('profile',t.dataset.id,{mode:t.value}).then(r=>{if(r)toast('Interface enregistrée')});
   if(k==='acct-name')acctDo('profile',t.dataset.id,{name:t.value.trim()}).then(r=>{if(r)toast('Nom enregistré')})});
 window.MB={sb:()=>CLOUD.sb,user:()=>CLOUD.user,url:()=>CLOUD.cfg.supabaseUrl||'',name:()=>myName(),toast,qr:qrSvg,newId:()=>uid('b'),makeBook:spec=>makeBook(spec).id,open:id=>{location.hash='#livre-'+id;setTimeout(()=>{const b=books.get(id);if(b)openAtelier(b)},60)}};
-window.__atelier={idb:IDB,importPoc,pocEnrich,makeBook,makeZip,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
+window.__atelier={idb:IDB,touch:id=>{const b=books.get(id);if(b)save(b,true);return !!b},importPoc,pocEnrich,makeBook,makeZip,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
 document.getElementById('restorepick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books))throw 0;
     for(const bk of d.books){const nb=normBook(bk);const old=books.get(nb.id);if(old)record(old,strip(nb));else record(nb,strip(nb));books.set(nb.id,nb);baseline(nb);

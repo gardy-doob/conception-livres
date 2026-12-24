@@ -54,3 +54,10 @@ Nouvel éditeur de pages, ouvert depuis le groupe « Création » d'un livre (co
 - Définition des photos : pastille sur les blocs sous 200 points par pouce, décompte dans le panneau Pages.
 - Fusion bloc par bloc : chaque bloc porte l'heure de sa dernière modification ; deux versions d'une page se fusionnent (retour du hors-ligne, arrivée d'une version en ligne pendant qu'on travaille).
 - Export (`idml.js`) : archive contenant le fichier IDML, le dossier Links et un LISEZ-MOI.
+
+## Mise à jour de la page, menus, ajustement du texte
+- La page vérifie seule qu'elle est à jour (au retour sur l'onglet, puis toutes les dix minutes) : elle se recharge si rien n'est en cours, sinon un bandeau le propose. Chaque livre enregistré porte la version de l'application (`av`) ; une page plus ancienne que le livre n'écrit plus en ligne.
+- Livres en planches doubles : le nombre de pages se lit sur les planches.
+- Atelier, grand écran : la planche passe sous les barres et le panneau, translucides et floutés. « + » entre deux planches pour insérer une double page.
+- Titres, sous-titres et citations : le texte rétrécit pour tenir dans son bloc (case « Ajuster le texte au bloc »). L'export reprend le corps affiché.
+- Cartes : plus de mention sur chaque carte ; l'Atelier propose d'ajouter la mention OpenStreetMap une fois, en dernière page.

@@ -73,7 +73,7 @@ function flash(t){const e=S.root.querySelector('.at-flash');e.textContent=t;e.cl
 /* ---------- rendu ---------- */
 function shell(){const o=S.o;
   S.root.innerHTML=`<div class="at-top"><button class="at-b" data-a="close" title="Revenir au livre">${I.back}<span>Livre</span></button><b class="at-title">${esc(o.title)}</b>${S.simple?'':'<span class="at-tag">Atelier</span>'}
-      <span class="at-grow"></span><span class="at-peers"></span><span class="at-state"></span>${o.canSwitchMode?`<button class="at-b" data-a="mode" title="${S.simple?'Tous les réglages : calques, mesures, outils':'L\'essentiel : photos, textes, composition'}">${S.simple?'Vue complète':'Vue simple'}</button>`:''}${o.exportBook?`<button class="at-b" data-a="export" title="Fichier à ouvrir dans InDesign pour la finalisation">Exporter</button>`:''}
+      <span class="at-grow"></span><span class="at-peers"></span><span class="at-state"></span>${o.canSwitchMode?`<button class="at-b" data-a="mode" title="${S.simple?'Tous les réglages : calques, mesures, outils':'L\'essentiel : photos, textes, composition'}">${S.simple?'Vue complète':'Vue simple'}</button>`:''}${o.exportBook?`<button class="at-b" data-a="export" title="Fichier pour la finalisation dans le logiciel de mise en page">Exporter</button>`:''}
       <button class="at-b ico" data-a="undo" title="Annuler (⌘Z)">${I.undo}</button><button class="at-b ico" data-a="redo" title="Rétablir (⇧⌘Z)">${I.redo}</button>
       <span class="at-zoom"><button class="at-b ico" data-a="zout" title="Réduire">−</button><button class="at-b" data-a="zfit" title="Ajuster la planche à la fenêtre"><span class="at-zv"></span></button><button class="at-b ico" data-a="zin" title="Agrandir">+</button></span></div>
     <div class="at-ctl"></div>
@@ -82,19 +82,22 @@ function shell(){const o=S.o;
       <aside class="at-side"><div class="at-tabs" role="tablist">${[['pages','Pages'],['photos','Photos'],['layers','Calques'],['type','Texte'],['extras','Extras']].filter(([t])=>!(S.simple&&t==='layers')).map(([t,l])=>`<button class="at-tab" role="tab" data-a="panel" data-p="${t}" title="${l}">${I[t]}<span>${l}</span></button>`).join('')}</div><div class="at-panel"></div></aside></div>
     <div class="at-flash" role="status"></div>`;
   S.stage=S.root.querySelector('.at-stage');S.flow=S.root.querySelector('.at-flow');
-  S.flow.innerHTML=S.keys.map(k=>`<section class="at-sp" data-k="${k}"><header class="at-sph"></header><div class="at-sheet"><div class="at-in"></div></div></section>`).join('');
+  S.flow.innerHTML=S.keys.map(k=>`<section class="at-sp" data-k="${k}"><header class="at-sph"></header><div class="at-sheet"><div class="at-in"></div></div>${S.o.canStructure?`<button class="at-add" data-a="addsp" data-k="${k}" title="Ajouter une double page ici" aria-label="Ajouter une double page après cette planche">${I.plus}</button>`:''}</section>`).join('');
   S.io=new IntersectionObserver(es=>{for(const e of es){const k=+e.target.dataset.k;if(e.isIntersecting){S.vis.add(k);drawSpread(k)}else{S.vis.delete(k);if(!hasSel(k)&&S.edit==null){unmountMods(k);e.target.querySelector('.at-in').innerHTML=''}e.target.dataset.drawn=''}}},{root:S.stage,rootMargin:'120% 0px'});
   S.flow.querySelectorAll('.at-sp').forEach(e=>S.io.observe(e));
-  bindStage();setZoom(S.z,true);chrome();
+  bindStage();measure();setZoom(S.z,true);chrome();measure();
+  if(window.ResizeObserver){if(S.ro)S.ro.disconnect();S.ro=new ResizeObserver(()=>measure());for(const s of ['.at-top','.at-ctl','.at-side'])S.ro.observe(S.root.querySelector(s))}
 }
 const hasSel=k=>S.selK===k&&S.sel.size>0;
 const spEl=k=>S.flow.querySelector(`.at-sp[data-k="${k}"]`);
 function spLabel(k){const [l,r]=pagesOf(k);const n=S.o.spreadName?S.o.spreadName(k):'';return (S.dbl&&k===0?'Couverture · 4e et 1re':k===0?'Page 1':r?`Pages ${l}–${r}`:`Page ${l}`)+(n?' · '+n:'')}
-function setZoom(z,quiet,anchor){z=clamp(z,.08,6);const st=S.stage;const a=anchor||{x:st.clientWidth/2,y:st.clientHeight/2};const fx=(st.scrollLeft+a.x)/S.z,fy=(st.scrollTop+a.y)/S.z;
-  S.z=z;const d=S.doc;S.root.style.setProperty('--z',z);S.root.style.setProperty('--iz',1/z);S.root.style.setProperty('--sw',2*d.pw*z+'px');S.root.style.setProperty('--sh',d.ph*z+'px');S.root.style.setProperty('--pb',Math.round(d.pw*.45*z)+'px');S.root.style.setProperty('--gap',Math.round(d.ph*.3*z)+'px');
+function insets(){const r=S.root;if(!r.classList.contains('glass'))return {t:0,l:0,r:0};const q=s=>r.querySelector(s);const top=q('.at-top'),ctl=q('.at-ctl'),tl=q('.at-tools'),sd=q('.at-side');return {t:(top?top.offsetHeight:0)+(ctl?ctl.offsetHeight:0),l:tl?tl.offsetWidth:0,r:sd?sd.offsetWidth:0}}
+function measure(){if(!S)return;const wide=window.matchMedia('(min-width:901px)').matches;S.root.classList.toggle('glass',wide);const i=insets();S.root.style.setProperty('--at-th',i.t+'px');S.root.style.setProperty('--at-il',i.l+'px');S.root.style.setProperty('--at-ir',i.r+'px')}
+function setZoom(z,quiet,anchor){z=clamp(z,.08,6);const st=S.stage;const ii=insets();const a=anchor||{x:ii.l+(st.clientWidth-ii.l-ii.r)/2,y:ii.t+(st.clientHeight-ii.t)/2};const fx=(st.scrollLeft+a.x)/S.z,fy=(st.scrollTop+a.y)/S.z;
+  S.z=z;const d=S.doc;S.root.style.setProperty('--z',z);S.root.style.setProperty('--iz',1/z);S.root.style.setProperty('--sw',2*d.pw*z+'px');S.root.style.setProperty('--sh',d.ph*z+'px');S.root.style.setProperty('--pb',Math.round(d.pw*.45*z)+'px');S.root.style.setProperty('--gap',Math.round(d.ph*.3*z)+'px');S.root.classList.toggle('tiny',d.ph*.3*z<44);
   if(!quiet){st.scrollLeft=fx*z-a.x;st.scrollTop=fy*z-a.y}
   const zv=S.root.querySelector('.at-zv');if(zv)zv.textContent=Math.round(z*100)+' %'}
-function fitZoom(){const st=S.stage;const z=Math.min((st.clientWidth-80)/(2*S.doc.pw*1.12),(st.clientHeight-90)/S.doc.ph);return clamp(z,.1,3)}
+function fitZoom(){const st=S.stage;const ii=insets();const z=Math.min((st.clientWidth-ii.l-ii.r-80)/(2*S.doc.pw*1.12),(st.clientHeight-ii.t-90)/S.doc.ph);return clamp(z,.1,3)}
 function photoOf(p){const u=p&&S.o.photo?S.o.photo(p):null;return u||null}
 function itemCss(it){const z=LZ[layerOf(it)]+(it.z||0);return `left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;z-index:${z};${it.r?`transform:rotate(${it.r}deg);`:''}${it.op!=null&&it.op<100?`opacity:${it.op/100};`:''}`}
 function boxCss(it){let s='';if(it.fx||it.fy)s+=`transform:scale(${it.fx?-1:1},${it.fy?-1:1});`;if(it.fill)s+=`background:${it.fill};`;const rd=it.sh==='ov'?'50%':it.rad?it.rad+'px':'';if(rd)s+=`border-radius:${rd};`;return s}
@@ -107,10 +110,19 @@ function imgHtml(it){const c=it.img;if(!hasImg(it))return `<span class="it-empty
     return `<span class="it-miss" data-wait="1">${esc((c.p||'').split('/').pop())}</span>`}
   const px=c.ox==null?50:c.ox,py=c.oy==null?50:c.oy;
   return `<img draggable="false" alt="" src="${esc(ph.url)}" style="object-fit:${c.fit==='fit'?'contain':'cover'};object-position:${px}% ${py}%;transform-origin:${px}% ${py}%;${c.z&&c.z!==1||c.r?`transform:scale(${c.z||1}) rotate(${c.r||0}deg);`:''}">`}
-function paraCss(p){return `font-size:${p.sz||10}px;line-height:${p.ld||Math.round((p.sz||10)*1.25)}px;text-align:${{l:'left',c:'center',r:'right',j:'justify'}[p.al||'l']};${p.ff?`font-family:'${String(p.ff).replace(/["'\\<>]/g,'')}',var(--at-font);`:''}${p.wt?`font-weight:${p.wt};`:''}${p.it?'font-style:italic;':''}${p.col?`color:${p.col};`:''}${p.caps?'text-transform:uppercase;':''}${p.sb?`margin-top:${p.sb}px;`:''}`}
+function paraCss(p){return `font-size:calc(${p.sz||10}px*var(--tf,1));line-height:calc(${p.ld||Math.round((p.sz||10)*1.25)}px*var(--tf,1));text-align:${{l:'left',c:'center',r:'right',j:'justify'}[p.al||'l']};${p.ff?`font-family:'${String(p.ff).replace(/["'\\<>]/g,'')}',var(--at-font);`:''}${p.wt?`font-weight:${p.wt};`:''}${p.it?'font-style:italic;':''}${p.col?`color:${p.col};`:''}${p.caps?'text-transform:uppercase;':''}${p.sb?`margin-top:calc(${p.sb}px*var(--tf,1));`:''}`}
 function txtParas(it){const t=it.tx||{};if(t.tk&&S.o.text){const ps=S.o.text(t.tk);if(ps&&ps.length)return ps.map((x,i)=>Object.assign({},(t.paras||[])[Math.min(i,(t.paras||[]).length-1)]||{},{t:x}))}return t.paras||[]}
 function txtHtml(it){const t=it.tx||{};const ins=t.ins||[0,0,0,0];const ps=txtParas(it);
   return `<div class="k-tx" style="padding:${ins[0]}px ${ins[3]}px ${ins[2]}px ${ins[1]}px;justify-content:${{c:'center',b:'flex-end'}[t.vj]||'flex-start'}">${ps.length&&ps.some(p=>p.t)?ps.map(p=>`<p style="${paraCss(p)}">${esc(p.t)||'<br>'}</p>`).join(''):`<p class="tph" style="${paraCss(ps[0]||{})}">Texte</p>`}</div>`}
+/* Texte ajusté au bloc : un titre trop long rétrécit pour tenir en entier, au lieu d'être coupé. Par défaut pour les titres, sous-titres et citations. */
+const FIT=new Set(['title','cover-title','subtitle','cover-sub','quote']);
+const fits=it=>!!(it&&it.k==='txt'&&it.tx&&(it.tx.fit!=null?it.tx.fit:FIT.has(it.tx.role)));
+function txOver(tx){const c=tx.children;if(!c.length)return false;const cs=getComputedStyle(tx);const ih=tx.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);const a=c[0],z=c[c.length-1];return z.offsetTop+z.offsetHeight-a.offsetTop>ih+1||tx.scrollWidth>tx.clientWidth+1}
+function fitEl(tx){tx.style.setProperty('--tf','1');let f=1,n=0;while(f>.3&&n++<48&&txOver(tx)){f*=.96;tx.style.setProperty('--tf',f.toFixed(3))}return f}
+function fitOne(k,it){if(!fits(it)||(S.edit&&S.edit.k===k&&S.edit.id===it.id))return;const el=spEl(k);const tx=el&&el.querySelector(`.it[data-id="${it.id}"] .k-tx`);if(tx)fitEl(tx)}
+function fitTexts(k){for(const it of itemsOf(k))fitOne(k,it)}
+function refitAll(){if(!S)return;for(const k of S.vis){const el=spEl(k);if(el&&el.dataset.drawn)fitTexts(k)}}
+function fitFactor(it){if(!fits(it))return 1;let h=S.root.querySelector('.at-meas');if(!h){h=document.createElement('div');h.className='at-meas';S.root.appendChild(h)}h.innerHTML=`<div class="it txt" style="position:relative;width:${it.w}px;height:${it.h}px"><div class="it-b">${txtHtml(it)}</div></div>`;const f=fitEl(h.querySelector('.k-tx'));h.innerHTML='';return f}
 /* Modules (tampons, billet, cartes, sommaire…) : dessinés par l'application à 3 px par mm, puis ramenés à l'échelle de la page */
 const MS=3*PT;
 function modHtml(it){const h=it.mod&&S.o.moduleHtml?S.o.moduleHtml(it):'';return h?`<div class="modw" style="width:${it.w*MS}px;height:${it.h*MS}px;transform:scale(${1/MS});${S.o.moduleVars||''}">${h}</div>`:''}
@@ -120,6 +132,8 @@ function mountMods(k){if(!S.o.mountModule)return;const el=spEl(k);const a=[];for
 function ppiOf(it){const c=it.img;if(!c||!c.p||!S.o.photoSize)return null;const z=S.o.photoSize(c.p);if(!z||!z.w||!z.h)return null;const q=c.r===90||c.r===270;const pw=q?z.h:z.w,ph=q?z.w:z.h;
   const sc=(c.fit==='fit'?Math.min(it.w/pw,it.h/ph):Math.max(it.w/pw,it.h/ph))*(c.z||1);return 72/sc}
 const LOW=200,BAD=140;
+const hasMaps=()=>S.keys.some(k=>itemsOf(k).some(i=>i.mod&&i.mod.type==='map'));
+const hasMapCredit=()=>S.keys.some(k=>itemsOf(k).some(i=>i.k==='txt'&&txtParas(i).some(q=>/openstreetmap/i.test(q.t||''))));
 function lowRes(){const out=[];for(const k of S.keys)for(const it of itemsOf(k)){if(it.k!=='img')continue;const q=ppiOf(it);if(q&&q<LOW)out.push({k,id:it.id,q})}return out}
 function itemHtml(it){const L=lay(layerOf(it));if(L.hidden)return '';const mh=it.k==='box'&&it.mod?modHtml(it):'';const q=it.k==='img'?ppiOf(it):null;
   return `<div class="it ${it.k} ${mh?'mod':''} ${L.locked?'lk':''}" data-id="${it.id}" style="${itemCss(it)}"><div class="it-b" style="${mh?(it.fx||it.fy?`transform:scale(${it.fx?-1:1},${it.fy?-1:1})`:''):boxCss(it)}">${it.k==='img'?imgHtml(it):it.k==='txt'?txtHtml(it):mh||(it.lb?`<span class="it-lb">${esc(it.lb)}</span>`:'')}</div>${!mh&&it.sk&&it.sk.w?`<div class="it-sk" style="${skCss(it)}"></div>`:''}${q&&q<LOW?`<span class="ppi ${q<BAD?'bad':''}" title="À cette taille, la photo sera imprimée à ${Math.round(q)} points par pouce. Visez 250 à 300.">${Math.round(q)} ppp</span>`:''}</div>`}
@@ -130,11 +144,11 @@ function drawSpread(k){const el=spEl(k);if(!el)return;unmountMods(k);const d=S.d
   const inn=el.querySelector('.at-in');
   inn.innerHTML=(l?`<div class="k-pg l" style="left:0;width:${d.pw}px;height:${d.ph}px" data-p="${l}">${ref(l)}</div>`:'')+(r?`<div class="k-pg r" style="left:${d.pw}px;width:${d.pw}px;height:${d.ph}px" data-p="${r}">${ref(r)}</div>`:'')+
     itemsOf(k).map(itemHtml).join('')+folioHtml(k)+`<div class="at-over"></div>`;
-  el.dataset.drawn='1';if(S.selK===k)drawSel();for(const [sid,p] of S.peers)if(p.k===k)drawCursor(sid);if(inn.querySelector('[data-wait]'))waitPhotos();mountMods(k);
+  el.dataset.drawn='1';if(S.selK===k)drawSel();for(const [sid,p] of S.peers)if(p.k===k)drawCursor(sid);if(inn.querySelector('[data-wait]'))waitPhotos();mountMods(k);fitTexts(k);
 }
 function waitPhotos(){clearTimeout(S.waitT);S.waitT=setTimeout(()=>{if(!S)return;S.tries=S.tries||new Map();for(const k of S.vis){const el=spEl(k);if(!el||!el.querySelector('[data-wait]'))continue;const n=(S.tries.get(k)||0)+1;if(n>12)continue;S.tries.set(k,n);if(!S.drag&&S.edit==null&&!hasSel(k))drawSpread(k);else waitPhotos()}},1800)}
-function redrawItem(k,it){if(it.mod)return drawSpread(k);const el=spEl(k);const n=el&&el.querySelector(`.it[data-id="${it.id}"]`);if(!n)return drawSpread(k);const t=document.createElement('div');t.innerHTML=itemHtml(it);if(t.firstChild)n.replaceWith(t.firstChild);else n.remove()}
-function moveNode(k,it){const n=spEl(k).querySelector(`.it[data-id="${it.id}"]`);if(n)n.style.cssText=itemCss(it)}
+function redrawItem(k,it){if(it.mod)return drawSpread(k);const el=spEl(k);const n=el&&el.querySelector(`.it[data-id="${it.id}"]`);if(!n)return drawSpread(k);const t=document.createElement('div');t.innerHTML=itemHtml(it);if(t.firstChild)n.replaceWith(t.firstChild);else n.remove();fitOne(k,it)}
+function moveNode(k,it){const n=spEl(k).querySelector(`.it[data-id="${it.id}"]`);if(n){n.style.cssText=itemCss(it);fitOne(k,it)}}
 
 /* ---------- sélection ---------- */
 function selItems(){return S.selK==null?[]:[...S.sel].map(id=>find(S.selK,id)).filter(Boolean)}
@@ -195,6 +209,7 @@ function panel(){const p=S.root.querySelector('.at-panel');const k=S.cur;
   if(S.panel==='pages'){const pv=pagesOf(k).filter(isNum);const lays=S.o.layouts?S.o.layouts():[];
     p.innerHTML=`<h3>Pages</h3><div class="k-pp-list">${S.keys.map(q=>`<button class="k-pp ${q===k?'on':''}" data-a="goto" data-k="${q}"><span class="k-pp-m">${mini(q)}</span><span class="k-pp-l">${esc(spLabel(q))}</span></button>`).join('')}</div>
       <div class="k-pf"><button class="at-b on" data-a="shuffle" title="Redispose les photos et les textes de la planche affichée">${I.swap}<span>Autre composition</span></button>${S.o.canStructure?`<button class="at-b on" data-a="addsp" title="Ajoute une double page après la planche affichée">${I.plus}<span>Double page</span></button>${k!==0&&S.keys.length>2?`<button class="at-b on" data-a="delsp">${S.armed==='delsp'?'Confirmer la suppression':'Supprimer la planche'}</button>`:''}`:''}</div>
+      ${S.o.canStructure&&hasMaps()&&!hasMapCredit()?`<div class="at-warn">Les cartes sont dessinées à partir d'OpenStreetMap. Sa licence demande une mention quelque part dans le livre.<button class="at-b sm" data-a="mapcredit">Ajouter la mention en dernière page</button></div>`:''}
       ${(()=>{const low=lowRes();return low.length?`<button class="at-b warnb" data-a="nextlow">${low.length} photo${low.length>1?'s':''} trop petite${low.length>1?'s':''} pour sa taille · voir</button>`:''})()}
       ${S.o.saveLayout&&pv.length?`<h3>Mise en page</h3><div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div><button class="at-b" data-a="savelay" title="Garde les blocs de cette page comme modèle, à poser sur d'autres pages">${I.plus}<span>Enregistrer comme mise en page</span></button>`:''}
       ${lays.length&&pv.length?`<h3>Changer la mise en page</h3>${S.o.saveLayout?'':`<div class="k-seg">${pv.map(n=>`<button data-a="lpage" data-n="${n}" aria-pressed="${S.lpage===n||(!pv.includes(S.lpage)&&n===pv[0])}">p. ${n}</button>`).join('')}</div>`}<div class="k-lay-list">${lays.map(l=>`<button class="k-lay" data-a="relay" data-l="${esc(l.id)}" title="${esc(l.name)}"><span class="k-lay-m" style="aspect-ratio:${S.doc.pw}/${S.doc.ph}">${l.frames.map(f=>`<i class="f-${f.k}" style="left:${f.x*100}%;top:${f.y*100}%;width:${f.w*100}%;height:${f.h*100}%"></i>`).join('')}</span><span>${esc(l.name)}</span></button>`).join('')}</div>`:''}`;
@@ -220,12 +235,13 @@ function panel(){const p=S.root.querySelector('.at-panel');const k=S.cur;
       <div class="k-seg">${[['l',I.alL,'À gauche'],['c',I.alC,'Centré'],['r',I.alR,'À droite'],['j',I.alJ,'Justifié']].map(([a,i,l])=>`<button data-a="t-al" data-v="${a}" title="${l}" aria-pressed="${(p0.al||'l')===a}">${i}</button>`).join('')}</div>
       <div class="k-pf"><label class="cc"><span>Couleur</span><input type="color" data-f="t-col" value="${/^#/.test(p0.col||'')?p0.col:'#1a1e29'}"></label><button class="at-b sm ${p0.wt>=600?'on':''}" data-a="t-b" title="Gras"><b>G</b></button><button class="at-b sm ${p0.it?'on':''}" data-a="t-i" title="Italique"><i>I</i></button></div>
       <h3>Dans le bloc</h3><div class="k-seg">${[['t','Haut'],['c','Centre'],['b','Bas']].map(([a,l])=>`<button data-a="t-vj" data-v="${a}" aria-pressed="${(t.vj||'t')===a}">${l}</button>`).join('')}</div>
-      <div class="k-pf">${fld('Marge intérieure','t-ins',fr(mm((t.ins||[0])[0]||0)),'mm',46)}</div>`}
+      <div class="k-pf">${fld('Marge intérieure','t-ins',fr(mm((t.ins||[0])[0]||0)),'mm',46)}</div>
+      <label class="k-chk" title="Si le texte dépasse, il rétrécit pour tenir en entier dans le bloc"><input type="checkbox" data-f="t-fit" ${fits(it)?'checked':''}> Ajuster le texte au bloc</label>`}
 }
 function mini(k){const d=S.doc;const [l,r]=pagesOf(k);const W=2*d.pw;return `<span class="mn" style="aspect-ratio:${W}/${d.ph}">${l?'<i class="k-pg" style="left:0;width:50%"></i>':''}${r?'<i class="k-pg" style="left:50%;width:50%"></i>':''}${itemsOf(k).slice(0,40).map(it=>`<i class="${it.k}" style="left:${it.x/W*100}%;top:${it.y/d.ph*100}%;width:${it.w/W*100}%;height:${it.h/d.ph*100}%"></i>`).join('')}</span>`}
 function chrome(){ctl();panel();S.root.querySelectorAll('.at-tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===S.tool));S.stage.dataset.tool=S.space?'hand':S.tool}
-const centerX=()=>{const st=S.stage;st.scrollLeft=(st.scrollWidth-st.clientWidth)/2};
-function goTo(k,soft){const el=spEl(k);if(!el)return;S.cur=k;const st=S.stage;const r=el.getBoundingClientRect(),sr=st.getBoundingClientRect();if(soft&&r.top>=sr.top&&r.bottom<=sr.bottom)return;st.scrollTo({top:st.scrollTop+r.top-sr.top-(st.clientHeight-r.height)/2,behavior:soft?'auto':'smooth'})}
+const centerX=()=>{const st=S.stage;const ii=insets();const sh=S.flow.querySelector('.at-sheet');if(!sh){st.scrollLeft=(st.scrollWidth-st.clientWidth)/2;return}const a=sh.getBoundingClientRect(),sr=st.getBoundingClientRect();st.scrollLeft+=a.left+a.width/2-(sr.left+ii.l+(st.clientWidth-ii.l-ii.r)/2)};
+function goTo(k,soft){const el=spEl(k);if(!el)return;S.cur=k;const st=S.stage;const ii=insets();const r=el.getBoundingClientRect(),sr=st.getBoundingClientRect();if(soft&&r.top>=sr.top+ii.t&&r.bottom<=sr.bottom)return;st.scrollTo({top:st.scrollTop+r.top-sr.top-ii.t-(st.clientHeight-ii.t-r.height)/2,behavior:soft?'auto':'smooth'})}
 
 /* ---------- gestes ---------- */
 function at(e,k){const r=spEl(k).querySelector('.at-in').getBoundingClientRect();return {x:(e.clientX-r.left)/S.z,y:(e.clientY-r.top)/S.z}}
@@ -234,7 +250,7 @@ function snapTargets(k,skip){const d=S.doc;const [l,r]=pagesOf(k);const xs=[],ys
   for(const it of itemsOf(k)){if(skip.has(it.id)||it.r)continue;xs.push(it.x,it.x+it.w/2,it.x+it.w);ys.push(it.y,it.y+it.h/2,it.y+it.h)}return {xs,ys}}
 function snap1(vals,tg,tol){let best=null;for(const v of vals)for(const t of tg){const d=t-v;if(Math.abs(d)<=tol&&(best==null||Math.abs(d)<Math.abs(best.d)))best={d,t}}return best}
 function guides(k,gx,gy){const ov=spEl(k).querySelector('.at-over');ov.querySelectorAll('.gd').forEach(n=>n.remove());const d=S.doc;if(gx!=null)ov.insertAdjacentHTML('beforeend',`<i class="gd v" style="left:${gx}px;top:${-d.ph*.2}px;height:${d.ph*1.4}px"></i>`);if(gy!=null)ov.insertAdjacentHTML('beforeend',`<i class="gd hz" style="top:${gy}px;left:${-d.pw*.3}px;width:${d.pw*2.6}px"></i>`)}
-function down(e){if(e.button===2)return;const tgt=e.target;
+function down(e){if(e.button===2)return;const tgt=e.target;if(tgt.closest&&tgt.closest('.at-add'))return;
   if(e.pointerType==='touch'){S.tp.set(e.pointerId,{x:e.clientX,y:e.clientY});if(S.tp.size===2){if(S.drag&&S.drag.m!=='pan'){if(S.pend)cancel();S.drag=null}const [a,b]=[...S.tp.values()];S.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:S.z};return}
     const n0=tgt.closest('.it'),h0=tgt.closest('.h,.rot,.swp');const k0=n0&&+n0.closest('.at-sp').dataset.k;const onSel=n0&&S.selK===k0&&S.sel.has(n0.dataset.id);
     if(S.tool==='sel'&&!h0&&!onSel&&!(S.content&&n0&&n0.dataset.id===S.content)){S.drag={m:'pan',sx:e.clientX,sy:e.clientY,l:S.stage.scrollLeft,t:S.stage.scrollTop,tap:n0?{k:k0,id:n0.dataset.id}:{k:spreadAt(e)},t0:Date.now()};cap(e);return}}if(S.edit!=null&&tgt.closest('.k-tx[contenteditable]'))return;
@@ -332,7 +348,7 @@ function key(e){if(!S)return;const t=e.target;const typing=t.closest&&t.closest(
   if(e.key.startsWith('Arrow')&&S.sel.size){e.preventDefault();const s=(e.shiftKey?10:1)*pt(1)/ (e.altKey?10:1);const dx=e.key==='ArrowLeft'?-s:e.key==='ArrowRight'?s:0,dy=e.key==='ArrowUp'?-s:e.key==='ArrowDown'?s:0;const k=S.selK;const items=begin(k);items.filter(i=>S.sel.has(i.id)).forEach(i=>{i.x+=dx;i.y+=dy;moveNode(k,i)});commit('Déplacement');drawSel();ctl();return}
   if(e.key==='PageDown'||e.key==='PageUp'){e.preventDefault();const i=S.keys.indexOf(S.cur)+(e.key==='PageDown'?1:-1);if(S.keys[i]!=null){goTo(S.keys[i]);panel()}}}
 function keyup(e){if(S&&e.key===' '&&S.space){S.space=false;chrome()}}
-function scrolled(){clearTimeout(S.scT);S.scT=setTimeout(()=>{if(!S)return;const sr=S.stage.getBoundingClientRect();const mid=sr.top+sr.height/2;let best=S.cur,bd=1e9;for(const k of S.vis){const r=spEl(k).getBoundingClientRect();const d=Math.abs((r.top+r.bottom)/2-mid);if(d<bd){bd=d;best=k}}
+function scrolled(){clearTimeout(S.scT);S.scT=setTimeout(()=>{if(!S)return;const sr=S.stage.getBoundingClientRect();const it0=insets().t;const mid=sr.top+it0+(sr.height-it0)/2;let best=S.cur,bd=1e9;for(const k of S.vis){const r=spEl(k).getBoundingClientRect();const d=Math.abs((r.top+r.bottom)/2-mid);if(d<bd){bd=d;best=k}}
   if(best!==S.cur&&!S.sel.size){S.cur=best;if(S.panel==='pages'||S.panel==='layers')panel()}},120)}
 
 /* ---------- photos déposées, mises en page ---------- */
@@ -399,7 +415,7 @@ function shiftSpreads(from,by){const ks=Object.keys(S.doc.spreads).map(Number).f
 function sendAll(){if(!S.live)return;const me=S.o.live.me.sid;S.live.send({t:'struct',sid:me,pageCount:S.o.pageCount});let part={},size=0;const fl=()=>{if(Object.keys(part).length)S.live.send({t:'doc',sid:me,to:null,spreads:part,layers:S.doc.layers});part={};size=0};
   for(const k of Object.keys(S.doc.spreads)){const js=JSON.stringify(S.doc.spreads[k]);if(size+js.length>90000)fl();part[k]=S.doc.spreads[k];size+=js.length}fl()}
 function restructured(msg,info){S.doc.sv=(S.doc.sv||0)+1;S.undo=[];S.redo=[];S.sel=new Set();S.selK=null;S.content=null;S.armed=null;if(S.o.onStructure)S.o.onStructure(info);changed();rebuild();sendAll();flash(msg)}
-function addSpread(){if(!S.o.canStructure)return;if(S.edit!=null)endEdit();const k=S.cur;const nk=k===0?(S.dbl?1:2):k+2;shiftSpreads(k,2);S.doc.spreads[nk]={items:[]};S.o.pageCount+=2;S.cur=nk;restructured('Double page ajoutée',{pageCount:S.o.pageCount,from:k,by:2})}
+function addSpread(at){if(!S.o.canStructure)return;if(S.edit!=null)endEdit();const k=at!=null&&S.keys.includes(at)?at:S.cur;const nk=k===0?(S.dbl?1:2):k+2;shiftSpreads(k,2);S.doc.spreads[nk]={items:[]};S.o.pageCount+=2;S.cur=nk;restructured('Double page ajoutée',{pageCount:S.o.pageCount,from:k,by:2})}
 function delSpread(){const k=S.cur;if(!S.o.canStructure||k===0||S.keys.length<=2)return;if(S.edit!=null)endEdit();const i=S.keys.indexOf(k);delete S.doc.spreads[k];shiftSpreads(k,-2);S.o.pageCount-=2;S.cur=S.keys[Math.max(0,i-1)];restructured('Planche supprimée',{pageCount:S.o.pageCount,from:k,by:-2})}
 
 /* ---------- à plusieurs : présence, curseurs, modifications bloc par bloc ---------- */
@@ -434,9 +450,9 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
     case 'tool':S.tool=b.dataset.t;if(S.tool!=='sel'&&S.sel.size)select(S.selK,[]);chrome();break;
     case 'panel':S.panel=b.dataset.p;panel();break;
     case 'mode':S.simple=!S.simple;if(S.o.onMode)S.o.onMode(S.simple);rebuild();break;
-    case 'export':flush();if(S.o.exportBook){flash('Préparation du fichier…');Promise.resolve(S.o.exportBook({pw:S.doc.pw,ph:S.doc.ph,dbl:S.dbl,spreads:S.keys.map(k=>({k,pages:pagesOf(k),items:clone(itemsOf(k)).filter(it=>!lay(layerOf(it)).hidden).map(it=>{if(it.k==='txt')it.paras=txtParas(it);if(it.mod&&S.o.moduleHtml)it.html=S.o.moduleHtml(it);return it})}))},t=>{if(S)flash(t)})).then(m=>{if(S&&m)flash(m)}).catch(e=>{if(S)flash('Export impossible : '+(e.message||e))})}break;
+    case 'export':flush();if(S.o.exportBook){flash('Préparation du fichier…');Promise.resolve(S.o.exportBook({pw:S.doc.pw,ph:S.doc.ph,dbl:S.dbl,spreads:S.keys.map(k=>({k,pages:pagesOf(k),items:clone(itemsOf(k)).filter(it=>!lay(layerOf(it)).hidden).map(it=>{if(it.k==='txt'){it.paras=txtParas(it);const f=fitFactor(it);if(f<1){const r1=v=>Math.round(v*f*10)/10;it.paras=it.paras.map(q=>Object.assign({},q,{sz:r1(q.sz||10),ld:r1(q.ld||Math.round((q.sz||10)*1.25))},q.sb?{sb:r1(q.sb)}:{}))}}if(it.mod&&S.o.moduleHtml)it.html=S.o.moduleHtml(it);return it})}))},t=>{if(S)flash(t)})).then(m=>{if(S&&m)flash(m)}).catch(e=>{if(S)flash('Export impossible : '+(e.message||e))})}break;
     case 'shuffle':recompose(S.cur);break;
-    case 'addsp':addSpread();break;
+    case 'addsp':addSpread(b.dataset.k!=null?+b.dataset.k:null);break;
     case 'delsp':if(S.armed==='delsp')delSpread();else{S.armed='delsp';panel();setTimeout(()=>{if(S&&S.armed==='delsp'){S.armed=null;if(S.panel==='pages')panel()}},3500)}break;
     case 'nextlow':{const low=lowRes();if(!low.length)break;S.lowI=((S.lowI||0)+1)%low.length;const t=low[S.lowI];goTo(t.k);setTimeout(()=>{if(S){select(t.k,[t.id])}},350);break}
     case 'addtxt':{const k=S.cur;const d=S.doc;const [l]=pagesOf(k);const ox=l?0:d.pw;const items=begin(k);const it={id:uid(),k:'txt',l:'textes',x:ox+d.pw*.12,y:d.ph*.42,w:d.pw*.76,h:d.ph*.14,tx:{paras:[{t:'',sz:14,ld:19,al:'l'}]}};items.push(it);commit('Nouveau bloc de texte');drawSpread(k);select(k,[it.id]);startEdit(k,it.id);break}
@@ -451,6 +467,7 @@ function click(e){const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
         if(empty){empty.img={p,fit:'fill'};commit('Photo placée');drawSpread(k);select(k,[empty.id])}
         else{const it={id:uid(),k:'img',l:'photos',x:cx-w/2,y:(d.ph-h)/2,w,h,img:{p,fit:'fill'}};items.push(it);commit('Photo ajoutée');if(S.simple)recompose(k);else{drawSpread(k);select(k,[it.id])}}panel()}
       break}
+    case 'mapcredit':{const k=S.keys[S.keys.length-1];const d=S.doc;const [l,r]=pagesOf(k);const x0=(r?d.pw:0)+44;const items=begin(k);const zt=Math.max(0,...items.map(i=>i.z||0))+1;items.push({id:uid(),k:'txt',l:'textes',x:x0,y:d.ph-62,w:d.pw-88,h:12,z:zt,tx:{role:'credit',paras:[{t:'Cartes : © les contributeurs d\u2019OpenStreetMap',sz:6.5,ld:9,al:'l',col:'#7a8191'}]}});commit('Mention des cartes ajoutée');drawSpread(k);goTo(k);chrome();break}
     case 'addmod':{const x=(S.o.extras?S.o.extras():[])[+b.dataset.i];if(!x)break;const k=S.cur;const d=S.doc;const [,r]=pagesOf(k);const w=pt(x.w),h=pt(x.h);const cx=r?d.pw*1.5:d.pw*.5;const items=begin(k);const zt=Math.max(0,...items.map(i=>i.z||0))+1;
       const it={id:uid(),k:'box',l:'photos',x:cx-w/2,y:(d.ph-h)/2,w,h,z:zt,lb:x.name,mod:{type:x.type,data:clone(x.data||{})}};items.push(it);commit('Ajout : '+x.name);drawSpread(k);select(k,[it.id]);panel();break}
     case 'goto':if(S.sel.size)select(S.selK,[]);goTo(+b.dataset.k);panel();break;
@@ -484,6 +501,7 @@ function change(e){const t=e.target;const f=t.dataset&&t.dataset.f;if(!f)return;
     S.o.addPhotos(files,step).then(res=>{if(!S)return;S.busyPh='';const keys=(res&&res.keys)||[];const ko=(res&&res.ko)||0;
       if(here&&keys.length){const d=S.doc;const items=begin(k0);const [,r]=pagesOf(k0);for(const p of keys){const empty=items.find(i=>i.k==='img'&&!hasImg(i)&&editable(i));if(empty){empty.img={p,fit:'fill'};continue}const z=S.o.photoSize?S.o.photoSize(p):null;const ar=z&&z.w?z.w/z.h:1.5;const w=d.pw*.4;items.push({id:uid(),k:'img',l:'photos',x:(r?d.pw:0)+d.pw*.3,y:d.ph*.3,w,h:w/ar,img:{p,fit:'fill'}})}commit('Photos ajoutées');recompose(k0)}
       chrome();flash(ko?`${keys.length} photo${keys.length>1?'s':''} ajoutée${keys.length>1?'s':''} · ${ko} non lue${ko>1?'s':''}`:`${keys.length} photo${keys.length>1?'s':''} ajoutée${keys.length>1?'s':''}`)});return}
+  if(f==='t-fit')return mutate('Ajustement du texte',its=>its.forEach(i=>{if(i.tx)i.tx.fit=t.checked?1:0}));
   const v=num(t.value);
   if(f==='t-sz'&&v>0)return tstyle(p=>({sz:v,ld:Math.round(v*((p.ld||p.sz*1.25)/(p.sz||10))*10)/10}));
   if(f==='t-ld'&&v>0)return tstyle({ld:v});if(f==='t-col')return tstyle({col:t.value});
@@ -496,7 +514,7 @@ function bindStage(){const st=S.stage;st.addEventListener('pointerdown',down);st
   st.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('text/x-mb-photo')){e.preventDefault();dropTarget(e,null)}});
   st.addEventListener('drop',e=>{const p=e.dataTransfer.getData('text/x-mb-photo');if(!p)return;e.preventDefault();placePhoto(e,p)})}
 function rebuild(){if(S.io)S.io.disconnect();for(const k of [...S.mounts.keys()])unmountMods(k);S.vis=new Set();S.keys=spreadKeys(S.o.pageCount,S.dbl);if(!S.keys.includes(S.cur))S.cur=S.keys[S.keys.length-1];
-  S.root.classList.toggle('simple',!!S.simple);if(S.simple&&S.panel==='layers')S.panel='pages';shell();requestAnimationFrame(()=>{if(!S)return;centerX();const el=spEl(S.cur);if(el&&S.cur)el.scrollIntoView({block:'center'})})}
+  S.root.classList.toggle('simple',!!S.simple);if(S.simple&&S.panel==='layers')S.panel='pages';shell();requestAnimationFrame(()=>{if(!S)return;measure();centerX();if(S.cur)goTo(S.cur,true)})}
 function open(o){if(S)close(true);const root=document.createElement('div');root.className='atl'+(o.simple?' simple':'');root.id='atelier';document.body.appendChild(root);document.documentElement.classList.add('atl-on');
   const doc=o.doc&&o.doc.v===1?clone(o.doc):newDoc(o);doc.pw=o.pageW;doc.ph=o.pageH;doc.layers=doc.layers||{};if(!doc.layers.ref)doc.layers.ref={hidden:true};doc.spreads=doc.spreads||{};
   S={o,root,doc,dbl:!!(doc.doubles||o.doubles),keys:null,simple:!!o.simple,seeds:{},mounts:new Map(),seedCache:new Map(),peers:new Map(),tp:new Map(),vis:new Set(),sel:new Set(),selK:null,cur:o.start||0,tool:'sel',panel:'pages',z:.5,undo:[],redo:[],lock:false,onlyFree:true};
@@ -505,8 +523,9 @@ function open(o){if(S)close(true);const root=document.createElement('div');root.
   root.addEventListener('click',click);root.addEventListener('change',change);root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.at-ctl input,.at-panel input')){e.preventDefault();e.target.blur()}});
   root.addEventListener('dragstart',e=>{const p=e.target.closest('.k-ph');if(!p)return;e.dataTransfer.setData('text/x-mb-photo',p.dataset.p);e.dataTransfer.effectAllowed='copy'});
   document.addEventListener('keydown',key);document.addEventListener('keyup',keyup);
-  requestAnimationFrame(()=>{if(!S)return;centerX();const el=spEl(S.cur);if(el&&S.cur)el.scrollIntoView({block:'center'})});return api}
-function close(silent){if(!S)return;if(S.edit!=null)endEdit();flush();const o=S.o;document.removeEventListener('keydown',key);document.removeEventListener('keyup',keyup);if(S.live){try{S.live.close()}catch(e){}}for(const k of [...S.mounts.keys()])unmountMods(k);if(S.io)S.io.disconnect();clearTimeout(S.waitT);S.root.remove();document.documentElement.classList.remove('atl-on');S=null;if(!silent&&o.onClose)o.onClose()}
+  S.onRz=()=>{if(S)measure()};window.addEventListener('resize',S.onRz);S.onFonts=()=>refitAll();if(document.fonts){document.fonts.addEventListener('loadingdone',S.onFonts);document.fonts.ready.then(()=>refitAll())}
+  requestAnimationFrame(()=>{if(!S)return;measure();setZoom(fitZoom(),true);centerX();if(S.cur)goTo(S.cur,true)});return api}
+function close(silent){if(!S)return;if(S.edit!=null)endEdit();flush();const o=S.o;document.removeEventListener('keydown',key);document.removeEventListener('keyup',keyup);if(S.live){try{S.live.close()}catch(e){}}for(const k of [...S.mounts.keys()])unmountMods(k);if(S.io)S.io.disconnect();if(S.ro)S.ro.disconnect();window.removeEventListener('resize',S.onRz);if(document.fonts)document.fonts.removeEventListener('loadingdone',S.onFonts);clearTimeout(S.waitT);S.root.remove();document.documentElement.classList.remove('atl-on');S=null;if(!silent&&o.onClose)o.onClose()}
 const api={open,close,get isOpen(){return !!S},refresh(){if(!S||S.drag||S.edit!=null)return;S.seedCache.clear();for(const k of S.vis)drawSpread(k);panel()},_state:()=>S,merge:mergeDocs,absorb(theirs){if(!S||!theirs||S.drag||S.edit!=null)return false;const a=JSON.stringify(S.doc.spreads);const m=mergeDocs(S.doc,theirs);if(m!==S.doc&&(m.sv||0)!==(S.doc.sv||0))return false;S.doc.spreads=m.spreads;if(JSON.stringify(S.doc.spreads)===a)return false;for(const k of S.vis)drawSpread(k);panel();return true},exportNow(){if(S)click({target:S.root.querySelector('[data-a="export"]')})},compose:(photos,texts,seed,pw,ph,sides)=>composeSpread(photos,texts,seed,pw,ph,sides||[true,true])};
 window.Atelier=api;
 })();
