@@ -1699,7 +1699,7 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612251940';
+const MB_VERSION='202612251945';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
