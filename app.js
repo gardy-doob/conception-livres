@@ -312,7 +312,7 @@ async function openAccounts(){view.menu=false;view.accounts={list:null,err:'',ms
 function renderAccounts(){const v=view.accounts;if(!v)return;const me=myId();
   const row=u=>{const arm=v.armed===u.id;return `<div class="acct ${u.disabled?'off':''}"><div class="acct-n"><span class="acct-who">${avatar(u,u.name||u.email)}<input class="f sm" data-pact="acct-name" data-id="${esc(u.id)}" value="${esc(u.name||'')}" placeholder="Nom affiché" aria-label="Nom affiché de ${esc(u.email)}"><b>${esc(u.email)}</b>${u.admin?'<span class="tag-admin">Administrateur</span>':''}</span><span class="small muted">créé ${u.created_at?fmtVer(u.created_at):'—'} · dernière connexion ${u.last_sign_in_at?fmtVer(u.last_sign_in_at):'jamais'}${u.disabled?' · <b class="err">désactivé</b>':''}${u.id===me?' · vous':''}</span>
     ${v.shown&&v.shown.id===u.id?`<span class="acct-pw">Nouveau mot de passe : <code>${esc(v.shown.password)}</code> <button class="btn ghost sm" data-act="acct-copy">Copier</button></span>`:''}</div>
-    <div class="acct-a"><label class="small acct-mode" title="Expert : conception, chemin de fer, Atelier. Simple : pages, photos et textes seulement (l'interface simplifiée arrive avec la prochaine étape ; le choix est déjà enregistré).">Interface <select class="f sm" data-pact="acct-mode" data-id="${esc(u.id)}"><option value="expert" ${u.mode!=='simple'?'selected':''}>Expert</option><option value="simple" ${u.mode==='simple'?'selected':''}>Simple</option></select></label>${u.id===me?'':`<button class="btn ghost sm" data-act="acct-pass" data-id="${esc(u.id)}">Nouveau mot de passe</button><button class="btn ghost sm" data-act="${u.disabled?'acct-enable':'acct-disable'}" data-id="${esc(u.id)}">${u.disabled?'Réactiver':'Désactiver'}</button><button class="btn ghost sm danger ${arm?'armed':''}" data-act="acct-del" data-id="${esc(u.id)}" title="Supprime le compte et les livres dont il est propriétaire">${arm?'Confirmer : compte et livres supprimés':'Supprimer'}</button>`}</div></div>`};
+    <div class="acct-a"><label class="small acct-mode" title="Expert : conception, chemin de fer, Atelier. Simple : pages, photos et textes seulement (l'interface simplifiée arrive avec la prochaine étape ; le choix est déjà enregistré).">Interface <select class="f sm" data-pact="acct-mode" data-id="${esc(u.id)}"><option value="expert" ${u.mode!=='simple'?'selected':''}>Expert</option><option value="simple" ${u.mode==='simple'?'selected':''}>Simple</option></select></label><label class="small acct-lib" title="Donne accès aux bibliothèques de couvertures et de mises en page. Les administrateurs l'ont toujours."><input type="checkbox" data-pact="acct-lib" data-id="${esc(u.id)}" ${u.admin||u.lib?'checked':''} ${u.admin?'disabled':''}> Bibliothèques</label>${u.id===me?'':`<button class="btn ghost sm" data-act="acct-pass" data-id="${esc(u.id)}">Nouveau mot de passe</button><button class="btn ghost sm" data-act="${u.disabled?'acct-enable':'acct-disable'}" data-id="${esc(u.id)}">${u.disabled?'Réactiver':'Désactiver'}</button><button class="btn ghost sm danger ${arm?'armed':''}" data-act="acct-del" data-id="${esc(u.id)}" title="Supprime le compte et les livres dont il est propriétaire">${arm?'Confirmer : compte et livres supprimés':'Supprimer'}</button>`}</div></div>`};
   showModal(`<div class="row" style="justify-content:space-between"><h3>Comptes des utilisateurs</h3><button class="btn ghost sm" data-act="close-overlay">Fermer</button></div>
     <p class="small muted" style="margin:0">Personne ne peut créer de compte seul : vous créez chaque compte ici et transmettez l'adresse et le mot de passe à la personne. À sa première connexion, elle pourra activer Face ID, Touch ID ou une clé d'accès et changer son mot de passe (menu › Mon profil et ma connexion). Pour qu'elle voie un livre, partagez-le avec son adresse (bouton Partager du livre).</p>
     <form class="acct-new" id="acct-form" novalidate><input class="f" id="ac-name" type="text" placeholder="Nom affiché" autocomplete="off" value="${esc(v.draft.name||'')}"><input class="f" id="ac-email" type="email" placeholder="Adresse e-mail" autocomplete="off" value="${esc(v.draft.email)}">
@@ -334,8 +334,8 @@ const initials=n=>{const w=String(n||'').trim().split(/[\s._-]+/).filter(Boolean
 const avatar=(p,name)=>`<span class="avatar" style="--h:${(p&&Number.isFinite(+p.hue))?+p.hue:330}" aria-hidden="true">${esc(initials((p&&(p.display_name||p.name))||name))}</span>`;
 const MODES={expert:['Expert','Toutes les étapes : conception, chemin de fer, mises en page, Atelier.'],simple:['Simple','Les pages, les photos et les textes, sans les étapes de conception.']};
 async function profLoad(){if(!cloudOn())return;
-  try{const {data,error}=await CLOUD.sb.from('profiles').select('id,display_name,hue,mode,is_admin');if(error)throw error;
-    PROF.all=new Map((data||[]).map(p=>[p.id,p]));PROF.me=PROF.all.get(CLOUD.user.id)||null;PROF.ok=true}
+  try{let {data,error}=await CLOUD.sb.from('profiles').select('id,display_name,hue,mode,is_admin,lib');if(error)({data,error}=await CLOUD.sb.from('profiles').select('id,display_name,hue,mode,is_admin'));if(error)throw error;
+    PROF.all=new Map((data||[]).map(p=>[p.id,p]));PROF.me=PROF.all.get(CLOUD.user.id)||null;PROF.ok=true;if(CAN_LIB()&&window.MBLib)MBLib.load()}
   catch(e){PROF.ok=false;PROF.me=null}}
 const pkSupported=()=>!!(window.PublicKeyCredential&&navigator.credentials&&CLOUD.sb&&CLOUD.sb.auth&&CLOUD.sb.auth.signInWithPasskey);
 // What this device calls it
@@ -395,7 +395,7 @@ function renderProfile(){const v=view.profile;if(!v)return;const p=PROF.me||{};c
 async function profSave(){const v=view.profile;if(!v)return;const name=document.getElementById('pf-name').value.trim().slice(0,60);v.name=name;v.err='';v.msg='';
   if(!name){v.err='Indiquez un nom.';renderProfile();return}
   const {data,error}=await CLOUD.sb.from('profiles').update({display_name:name,hue:v.hue,updated_at:new Date().toISOString()}).eq('id',myId()).select('id,display_name,hue,mode,is_admin');
-  if(error||!data||!data.length){v.err='Profil non enregistré'+(error?' : '+error.message:'.')}else{PROF.me=data[0];PROF.all.set(data[0].id,data[0]);v.msg='Profil enregistré.'}
+  if(error||!data||!data.length){v.err='Profil non enregistré'+(error?' : '+error.message:'.')}else{PROF.me=Object.assign({},PROF.me,data[0]);PROF.all.set(data[0].id,PROF.me);v.msg='Profil enregistré.'}
   if(view.profile===v)renderProfile();render()}
 function renderGate(){
   const pk=pkSupported(),known=pk&&pkKnown();
@@ -761,7 +761,7 @@ function visibleItems(){
 }
 
 /* ================= routing ================= */
-function readHash(){const h=location.hash.slice(1);if(h.startsWith('livre-')){view.route='livre';view.id=h.slice(6)}else if(h==='journal'){view.route='journal';view.id=null}else{view.route='avancement';view.id=null}view.sel.clear();view.highlight='';view.active=null;view.menu=false;view.edit=null;view.lpick=null;view.plpick=null;view.rsel=null}
+function readHash(){const h=location.hash.slice(1);if(h.startsWith('livre-')){view.route='livre';view.id=h.slice(6)}else if(h==='journal'){view.route='journal';view.id=null}else if(h==='bibliotheque'){view.route='biblio';view.id=null}else{view.route='avancement';view.id=null}view.sel.clear();view.highlight='';view.active=null;view.menu=false;view.edit=null;view.lpick=null;view.plpick=null;view.rsel=null}
 window.addEventListener('hashchange',()=>{readHash();view.booksOpen=false;view.menu=false;render();window.scrollTo(0,0)});
 
 /* ================= render ================= */
@@ -777,6 +777,7 @@ function render(){
   const keep={pb:document.getElementById('pb-scroll')?.scrollTop,ps:document.getElementById('ps-scroll')?.scrollTop,tr:document.getElementById('tray-list')?.scrollTop};
   if(view.route==='livre'){if(b&&isDbl(b)){app.innerHTML=renderDblBook(normBook(b));if(isSimple()&&!view.atelier&&view.autoFor!==b.id&&window.Atelier&&!Atelier.isOpen){view.autoFor=b.id;setTimeout(()=>{const bb=books.get(b.id);if(bb&&view.route==='livre')openAtelier(bb)},0)}}else if(b)app.innerHTML=renderBook(normBook(b));else app.innerHTML=loaded?`<div class="panel emptystate"><h2>Livre introuvable</h2><p class="muted">Il a peut-être été supprimé.</p><a class="btn" href="#avancement">Retour à l'avancement</a></div>`:loadingState()}
   else if(view.route==='journal'){if(!document.getElementById('journal')&&window.Journal)window.Journal.mount(app)}
+  else if(view.route==='biblio'){if(!document.getElementById('library')&&window.MBLib)window.MBLib.mount(app)}
   else{view.autoFor=null;app.innerHTML=isSimple()?renderSimpleHome():renderProgress()}
   for(const [id,k] of [['pb-scroll','pb'],['ps-scroll','ps'],['tray-list','tr']]){const el=document.getElementById(id);if(el&&keep[k]!=null)el.scrollTop=keep[k]}
   document.documentElement.style.setProperty('--toph',headerH()+'px');observeTiles();renderSelbar();renderPool();renderRbar();if(loaded)saveUI();maybeReopenDir();
@@ -801,7 +802,7 @@ function renderNav(b){
   const savedTxt=(document.getElementById('saved')||{}).textContent||'';
   const acc=cloudConfigured()&&CLOUD.user?`<div class="menu-y">Compte</div><div class="menu-acc who">${avatar(PROF.me,myName())}<span><b>${esc(myName())}</b><span class="small muted">${esc(CLOUD.user.email||'')}</span><span class="small muted" id="menu-saved">${esc(savedTxt||'En ligne')}</span></span></div><button class="mitem" data-act="my-profile">Mon profil et ma connexion</button>${IS_ADMIN()?`<button class="mitem" data-act="accounts">Comptes des utilisateurs</button>`:''}`:'';
   const ver=IS_ADMIN()?`<div class="menu-sep"></div><div class="menu-y">Version</div><div class="menu-acc"><span class="mono small">v ${esc(fmtBuild(MB_VERSION))}</span></div><button class="mitem" data-act="load-latest">Charger la dernière version</button>`:'';
-  return {links:`<a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${dd}<a href="#journal" ${view.route==='journal'?'aria-current="page"':''}>Journal</a>`,burger:`
+  return {links:`<a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${dd}<a href="#journal" ${view.route==='journal'?'aria-current="page"':''}>Journal</a>${CAN_LIB()?`<a href="#bibliotheque" ${view.route==='biblio'?'aria-current="page"':''}>Bibliothèques</a>`:''}`,burger:`
     <span class="burger"><button class="icon-btn" data-act="menu" aria-expanded="${!!view.menu}" aria-label="Menu" title="Menu"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
     ${view.menu?`<div class="menu panel"><div class="m-only"><a href="#avancement" ${view.route==='avancement'?'aria-current="page"':''}>Tableau de bord</a>${years.map(y=>`<div class="menu-y">Livres ${y||'sans année'}</div>${all.filter(x=>(+x.year||0)===y).sort((a,z)=>(a.order??999)-(z.order??999)||a.title.localeCompare(z.title)).map(x=>`<a href="#livre-${esc(x.id)}" ${b&&x.id===b.id?'aria-current="page"':''}>${esc(x.title)}</a>`).join('')}`).join('')}<div class="menu-sep"></div></div>${acc}${ver}<div class="menu-sep"></div><div class="menu-y">Sauvegarde</div><button class="mitem" data-act="backup">Sauvegarder dans un fichier (.json)</button><button class="mitem" data-act="restore">Restaurer une sauvegarde…</button>${cloudConfigured()&&CLOUD.user?`<div class="menu-sep"></div><button class="mitem" data-act="cloud-out">Se déconnecter</button>`:''}</div>`:''}</span>`};
 }
@@ -1698,11 +1699,13 @@ document.addEventListener('focusout',e=>{if(e.target&&e.target.id==='red-ed'){co
 
 /* ================= Livres repris d'un document d'origine : leurs pages (blocs, textes, aperçus) ont été importées une fois pour toutes.
    Elles sont figées dans le livre (b.origin) ; plus aucune synchronisation avec un logiciel extérieur. */
-const MB_VERSION='202612250120';
+const MB_VERSION='202612251830';
 // Profiles (table profiles): display name, colour, kind of interface, administrator flag. Who is an administrator is decided
 // in the database (and checked again by the server for every admin action), never by an address written in this file.
 const PROF={me:null,all:new Map(),ok:null,pk:null};
 const IS_ADMIN=()=>!!(PROF.me&&PROF.me.is_admin);
+// Bibliothèques de couvertures et de mises en page : administrateurs, et profils à qui un administrateur a ouvert l'accès
+const CAN_LIB=()=>!!(PROF.me&&(PROF.me.is_admin||PROF.me.lib));
 function fmtBuild(v){const m=String(v).match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/);return m?`${m[3]}/${m[2]} ${m[4]}:${m[5]}`:v}
 function renderVersion(){const el=document.getElementById('ver-slot');if(!el)return;
   el.innerHTML=IS_ADMIN()?`<span class="vtag mono" title="Version de l'application chargée">v ${esc(fmtBuild(MB_VERSION))}</span><button class="btn ghost sm" data-act="load-latest">Charger la dernière version</button>`:''}
@@ -1939,7 +1942,7 @@ function renderSimpleHome(){const list=[...books.values()].sort((a,z)=>(z.year||
 function loadMapLib(){if(window.maplibregl||loadMapLib.on)return;loadMapLib.on=true;const l=document.createElement('link');l.rel='stylesheet';l.href='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';document.head.appendChild(l);
   const sc=document.createElement('script');sc.src='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';sc.onload=()=>{if(window.Atelier&&Atelier.isOpen)Atelier.refresh()};sc.onerror=()=>{loadMapLib.on=false};document.head.appendChild(sc)}
 function qrSvg(text){try{const q=window.qrcode(0,'M');q.addData(String(text||''));q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return ''}}
-function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let wp=null;const webPh=()=>wp||(wp=new Map((B().webPhotos||[]).map(w=>[w.id,w])));
+function openAtelier(b){if(!window.Atelier||!b)return;if(CAN_LIB()&&window.MBLib)MBLib.load(true);const [pw,ph]=atSize(b);const id=b.id;const B=()=>books.get(id)||b;let wp=null;const webPh=()=>wp||(wp=new Map((B().webPhotos||[]).map(w=>[w.id,w])));
   const SBP=new Map();const sbUrl=pth=>MBPhotos.url(CLOUD.cfg.supabaseUrl,pth);let pch=null;
   if(cloudOn()){CLOUD.sb.from('photos').select('*').eq('book_id',id).order('created_at').then(({data})=>{(data||[]).forEach(r=>SBP.set(r.id,r));if(window.Atelier.isOpen)Atelier.refresh()});
     pch=CLOUD.sb.channel('photos-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'photos',filter:'book_id=eq.'+id},pl=>{if(pl.new&&pl.new.id){SBP.set(pl.new.id,pl.new);Atelier.refresh();if(pl.new.via!=='compte')toast(`${pl.new.by_name||'Quelqu\'un'} vient d'ajouter une photo`)}}).subscribe()}let stories=null;const stories_reset=()=>{stories=null};const story=tk=>{if(!stories)stories=new Map(allStories(B()).map(s=>[s.tkey,s]));return stories.get(tk)};
@@ -2002,6 +2005,7 @@ function openAtelier(b){if(!window.Atelier||!b)return;const [pw,ph]=atSize(b);co
     spreadName:k=>spreadTitle(B(),k),
     setText:(tk,lines)=>{const bb=B();const old=(bb.texts[tk]&&bb.texts[tk].paras)||(story(tk)?storyContent(bb,story(tk)).paras:[]);
       const paras=lines.map((t,i)=>old[i]&&plainOf(old[i])===t?old[i]:{runs:[{t}]});const rec=bb.texts[tk]||(bb.texts[tk]={paras:[]});rec.paras=paras;if(rec.st==='done'){rec.st='draft';delete rec.at}else if(!rec.st)rec.st='draft';save(bb,true)},
+    lib:CAN_LIB()&&window.MBLib?{layouts:()=>MBLib.list('layout'),covers:()=>MBLib.list('cover'),add:(kind,name,data)=>MBLib.add(kind,name,data),thumb:e=>MBLib.thumb(e)}:null,
     saveLayout:(name,frames)=>{const bb=B();const id='at'+Date.now().toString(36);const stories={};let n=0,o=0,ot=0;
       const fr=frames.map(f=>{if(f.k==='tx'){const st='s'+(++n);stories[st]={n:1,paras:f.paras&&f.paras.length?f.paras:[{sz:10,ld:12,al:'l'}]};return {id:id+'t'+n,k:'tx',st,ci:0,x:f.x,y:f.y,w:f.w,h:f.h,o:ot++,z:2}}return Object.assign({id:id+'p'+o,k:'ph',x:f.x,y:f.y,w:f.w,h:f.h,o:o++,z:1},f.sh?{sh:f.sh}:{})});
       bb.pl.push({id,src:'Atelier',name,w:pw,h:ph,frames:fr,stories,img:'',order:bb.pl.length+1,locked:false});save(bb,true);src.push(bb.pl[bb.pl.length-1]);stories_reset()},
@@ -2660,8 +2664,10 @@ document.addEventListener('submit',e=>{
 // Accounts window: name and kind of interface of a user (administrator only; checked again by the server)
 document.addEventListener('change',e=>{const t=e.target;const k=t&&t.dataset&&t.dataset.pact;if(!k||!view.accounts)return;
   if(k==='acct-mode')acctDo('profile',t.dataset.id,{mode:t.value}).then(r=>{if(r)toast('Interface enregistrée')});
+  if(k==='acct-lib')acctDo('profile',t.dataset.id,{lib:t.checked}).then(r=>{if(r)toast(t.checked?'Accès aux bibliothèques ouvert':'Accès aux bibliothèques retiré');if(r&&r.user&&PROF.all.has(r.user.id)){PROF.all.get(r.user.id).lib=!!r.user.lib;render()}});
   if(k==='acct-name')acctDo('profile',t.dataset.id,{name:t.value.trim()}).then(r=>{if(r)toast('Nom enregistré')})});
-window.MB={sb:()=>CLOUD.sb,user:()=>CLOUD.user,url:()=>CLOUD.cfg.supabaseUrl||'',name:()=>myName(),toast,qr:qrSvg,newId:()=>uid('b'),makeBook:spec=>makeBook(spec).id,open:id=>{location.hash='#livre-'+id;setTimeout(()=>{const b=books.get(id);if(b)openAtelier(b)},60)}};
+if(window.MBLib)MBLib.onChange(()=>{if(window.Atelier&&Atelier.isOpen)Atelier.refresh()});
+window.MB={canLib:()=>CAN_LIB(),who:id=>{const p=PROF.all.get(id);return (p&&p.display_name)||''},sb:()=>CLOUD.sb,user:()=>CLOUD.user,url:()=>CLOUD.cfg.supabaseUrl||'',name:()=>myName(),toast,qr:qrSvg,newId:()=>uid('b'),makeBook:spec=>makeBook(spec).id,open:id=>{location.hash='#livre-'+id;setTimeout(()=>{const b=books.get(id);if(b)openAtelier(b)},60)}};
 window.__atelier={idb:IDB,touch:id=>{const b=books.get(id);if(b)save(b,true);return !!b},importPoc,pocEnrich,makeBook,makeZip,planMove,extendEvent,makeZip,buildCsv,readExif,loadFolderFiles,loadTray,lib,tray,books};
 document.getElementById('restorepick').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.books))throw 0;

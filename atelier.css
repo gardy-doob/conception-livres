@@ -232,3 +232,9 @@ html.atl-on,html.atl-on body{overflow:hidden}
 .atl .at-warn .at-b{white-space:normal;height:auto;min-height:26px;text-align:left;padding:4px 8px;line-height:1.25}
 .atl.glass .at-top,.atl.glass .at-ctl,.atl.glass .at-side{text-shadow:0 1px 2px #000b}
 .atl.glass .at-side input,.atl.glass .at-ctl input,.atl.glass select,.atl.glass textarea{text-shadow:none}
+/* modèles de la bibliothèque dans le panneau Pages */
+.k-lay-list.wide{grid-template-columns:repeat(2,1fr)}
+.k-lay .lbt{display:block}
+.k-pf.col{flex-direction:column;align-items:stretch;gap:6px}
+.k-pf.col .at-b{white-space:normal;height:auto;min-height:30px;text-align:left;justify-content:flex-start;line-height:1.25;padding-top:5px;padding-bottom:5px}
+.k-seg .k-seg-w{flex:2.1;white-space:nowrap}

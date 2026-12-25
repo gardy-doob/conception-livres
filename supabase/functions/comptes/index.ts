@@ -5,7 +5,8 @@
 // Administrateurs : les comptes dont le profil a is_admin = true (table profiles), plus ceux du secret facultatif
 // MOODBOOK_ADMINS (e-mails séparés par des virgules).
 // Actions (POST, JSON) : list · create {email, password, name?, mode?} · password {id, password} · disable {id} · enable {id}
-//   · delete {id} · profile {id, name?, mode?, admin?} · passkeys {id} · passkey-delete {id, passkey}
+//   · delete {id} · profile {id, name?, mode?, admin?, lib?} · passkeys {id} · passkey-delete {id, passkey}
+// lib : accès aux bibliothèques de couvertures et de mises en page (les administrateurs l'ont toujours).
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -35,7 +36,7 @@ const profiles = (query: string, method = "GET", body?: unknown) =>
 const view = (u: any, p?: any) => ({
   id: u.id, email: u.email, created_at: u.created_at, last_sign_in_at: u.last_sign_in_at || null,
   disabled: !!(u.banned_until && new Date(u.banned_until).getTime() > Date.now()),
-  name: (p && p.display_name) || "", mode: (p && p.mode) || "expert", admin: !!(p && p.is_admin), hue: p ? p.hue : 330,
+  name: (p && p.display_name) || "", mode: (p && p.mode) || "expert", admin: !!(p && p.is_admin), lib: !!(p && p.lib), hue: p ? p.hue : 330,
 });
 const one = async (u: any) => { const p = await profiles(`id=eq.${u.id}&select=*`); return view(u, p && p[0]); };
 
@@ -98,6 +99,7 @@ Deno.serve(async (req) => {
           if (id === me.id && !a.admin) return json({ error: "Vous ne pouvez pas retirer votre propre rôle d'administrateur." }, 400);
           p.is_admin = !!a.admin;
         }
+        if (a.lib !== undefined) p.lib = !!a.lib;
         const rows = await profiles(`id=eq.${id}`, "PATCH", p);
         if (!rows || !rows.length) await profiles("on_conflict=id", "POST", [{ id, ...p }]);
         const u = await admin(`users/${id}`);

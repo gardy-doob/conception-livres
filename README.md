@@ -61,3 +61,9 @@ Nouvel éditeur de pages, ouvert depuis le groupe « Création » d'un livre (co
 - Atelier, grand écran : la planche passe sous les barres et le panneau, translucides et floutés. « + » entre deux planches pour insérer une double page.
 - Titres, sous-titres et citations : le texte rétrécit pour tenir dans son bloc (case « Ajuster le texte au bloc »). L'export reprend le corps affiché.
 - Cartes : plus de mention sur chaque carte ; l'Atelier propose d'ajouter la mention OpenStreetMap une fois, en dernière page.
+
+## Bibliothèques de couvertures et de mises en page
+- `library.js` (`window.MBLib`) et table Supabase `library` (`kind` : `cover` ou `layout`). Écran `#bibliotheque` : parcourir, renommer, retirer.
+- Accès : les administrateurs, et les profils dont `profiles.lib` est vrai (case « Bibliothèques » dans Comptes des utilisateurs, enregistrée par la fonction `comptes`). La base applique la même règle (fonction `mb_lib()`, politiques de la table).
+- Les modèles s'ajoutent depuis l'Atelier, panneau Pages : « Ajouter à la bibliothèque » (une page ou la double page), « Ajouter cette couverture à la bibliothèque » (planche de couverture, sans ses photos).
+- Poser une mise en page : les photos et les textes de la page prennent place dans les blocs du modèle. Poser une couverture : le livre garde son titre, ses textes de même rôle et ses photos.
