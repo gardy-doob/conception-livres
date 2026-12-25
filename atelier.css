@@ -242,3 +242,5 @@ html.atl-on,html.atl-on body{overflow:hidden}
 .k-note{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--at-edge);border-radius:8px}
 .k-note b{font-size:13px}.k-note p{margin:0;font-size:12px;color:var(--at-mut);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
 .k-note .k-pf{gap:6px}
+/* panneau long : il défile, ses éléments ne se tassent pas */
+.at-panel>*{flex-shrink:0}
