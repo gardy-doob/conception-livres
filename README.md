@@ -67,3 +67,9 @@ Nouvel éditeur de pages, ouvert depuis le groupe « Création » d'un livre (co
 - Accès : les administrateurs, et les profils dont `profiles.lib` est vrai (case « Bibliothèques » dans Comptes des utilisateurs, enregistrée par la fonction `comptes`). La base applique la même règle (fonction `mb_lib()`, politiques de la table).
 - Les modèles s'ajoutent depuis l'Atelier, panneau Pages : « Ajouter à la bibliothèque » (une page ou la double page), « Ajouter cette couverture à la bibliothèque » (planche de couverture, sans ses photos).
 - Poser une mise en page : les photos et les textes de la page prennent place dans les blocs du modèle. Poser une couverture : le livre garde son titre, ses textes de même rôle et ses photos.
+
+## Journal : carnets, notes, liens vers les livres
+- `journal.js` : trois écrans (`#journal` les carnets, `#journal/c/<carnet>` les notes, `#journal/n/<id>` la note). Enregistrement automatique.
+- Une note : titre, tâches à cocher, texte mis en forme (gras, italique, souligné, lien, titres 1 à 3 ; balises filtrées), étiquettes, favori, important, lieu, photos.
+- Table `journal` : `trip` = carnet, `content` = texte mis en forme, `note` = le même sans mise en forme, `todos`, `tags`, `fav`, `important`, `links`.
+- Liens : `links = [{b: livre, t: titre, p: [pages]}]` (`p` vide = tout le livre, `0` = couverture). Dans l'Atelier, onglet Journal : notes de la planche affichée, « Poser le texte », « Lier à cette planche ». Les numéros suivent quand on ajoute ou retire une double page.
